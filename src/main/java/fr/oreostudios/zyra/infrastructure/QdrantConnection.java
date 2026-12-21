@@ -19,6 +19,12 @@ public class QdrantConnection {
         client = RestClient.builder().baseUrl(url).defaultHeader("api-key", key)
                 .requestFactory(factory).build();
     }
+    public com.fasterxml.jackson.databind.JsonNode searchApproved(String version, java.util.List<Double> vector, int limit) {
+        return client.post().uri("/collections/approved_knowledge/points/search")
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .body(VectorQuery.approvedSearch(version, vector, limit))
+                .retrieve().body(com.fasterxml.jackson.databind.JsonNode.class);
+    }
     public boolean reachable() {
         try {
             return client.get().uri("/collections").retrieve().toBodilessEntity()
