@@ -1,6 +1,11 @@
 name: Infrastructure smoke tests
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/infrastructure.yml'
+      - 'src/**'
+      - 'pom.xml'
 permissions:
   contents: read
 jobs:
