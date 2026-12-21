@@ -3,10 +3,16 @@ spring:
     url: ${ZYRA_JDBC_URL:jdbc:postgresql://localhost:5432/zyra}
     username: ${ZYRA_DB_USER:zyra}
     password: ${POSTGRES_PASSWORD}
+    hikari:
+      connection-timeout: 5000
+      maximum-pool-size: 5
   data:
     redis:
       host: ${ZYRA_REDIS_HOST:localhost}
+      port: ${ZYRA_REDIS_PORT:6379}
       password: ${REDIS_PASSWORD}
+      connect-timeout: 5s
+      timeout: 5s
 zyra:
   infrastructure:
     qdrant-url: ${ZYRA_QDRANT_URL:http://localhost:6333}
