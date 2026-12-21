@@ -1,0 +1,11 @@
+spring:
+  application:
+    name: zyra
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
