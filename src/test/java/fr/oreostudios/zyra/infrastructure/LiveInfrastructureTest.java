@@ -19,6 +19,33 @@ class LiveInfrastructureTest {
             assertEquals(1,result.getInt(1));
         }
     }
+    @Test void redis() throws Exception {
+        try(var socket = new java.net.Socket()) {
+            socket.connect(new java.net.InetSocketAddress(env("ZYRA_REDIS_HOST"),Integer.parseInt(env("ZYRA_REDIS_PORT"))),5000);
+            socket.setSoTimeout(5000);
+            var input = new java.io.BufferedReader(new java.io.InputStreamReader(socket.getInputStream(),java.nio.charset.StandardCharsets.UTF_8));
+            var output = socket.getOutputStream();
+            String key = "zyra-test:" + UUID.randomUUID();
+            assertEquals("+OK", redisCommand(input,output,"AUTH",env("REDIS_PASSWORD")));
+            assertEquals("+OK", redisCommand(input,output,"SET",key,"test","EX","60"));
+            assertEquals("$4", redisCommand(input,output,"GET",key));
+            assertEquals("test",input.readLine());
+            assertEquals(":1",redisCommand(input,output,"DEL",key));
+        }
+    }
+    private String redisCommand(java.io.BufferedReader input, java.io.OutputStream output,String... args) throws Exception {
+        var request = new java.io.ByteArrayOutputStream();
+        request.write(("*"+args.length+"\r\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        for(String arg:args) {
+            byte[] bytes=arg.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            request.write(("$"+bytes.length+"\r\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            request.write(bytes);
+            request.write(new byte[]{13,10});
+        }
+        output.write(request.toByteArray());
+        output.flush();
+        return input.readLine();
+    }
     @Test void qdrant() {
         assertTrue(new QdrantConnection(env("ZYRA_QDRANT_URL"),env("QDRANT_API_KEY")).reachable());
     }
