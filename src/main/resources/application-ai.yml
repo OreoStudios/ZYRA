@@ -1,0 +1,12 @@
+spring:
+  ai:
+    ollama:
+      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+      chat:
+        options:
+          model: ${ZYRA_CHAT_MODEL:qwen3:8b}
+          temperature: 0.2
+      init:
+        pull-model-strategy: never
+server:
+  address: 127.0.0.1
