@@ -33,3 +33,10 @@ jobs:
             if [ "$attempt" -eq 3 ]; then exit 1; fi
             sleep "$((attempt * 60))"
           done
+  discord-bot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      # Compiles the bot with the OW LLVM backend and runs its offline tests inside the image build.
+      - run: docker build discord-bot

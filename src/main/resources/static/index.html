@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ZYRA test console</title>
+<style>
+  :root { color-scheme: dark; --bg:#0f1216; --panel:#171b21; --line:#2a323c; --text:#e6edf3; --muted:#9aa7b4; --accent:#5cc8ff; }
+  * { box-sizing: border-box }
+  body { margin:0; height:100dvh; display:flex; flex-direction:column; background:var(--bg); color:var(--text); font:16px/1.55 system-ui,sans-serif }
+  header, form { display:flex; gap:8px; padding:12px 16px; background:var(--panel); align-items:center }
+  header { border-bottom:1px solid var(--line) } form { border-top:1px solid var(--line) }
+  h1 { font-size:17px; margin:0 auto 0 0 }
+  main { flex:1; overflow:auto; padding:16px; width:100%; max-width:820px; margin:0 auto }
+  .turn { margin:0 0 18px; white-space:pre-wrap; overflow-wrap:anywhere }
+  .you { color:var(--accent) } .meta { color:var(--muted); font-size:13px }
+  input, textarea, button { font:inherit; color:inherit; background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:8px 12px }
+  textarea { flex:1; resize:none; height:64px } input { width:200px }
+  button { background:var(--accent); color:#06222f; border:0; cursor:pointer } button:disabled { opacity:.5; cursor:wait }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px }
+</style>
+</head>
+<body>
+<header><h1>ZYRA test console</h1><input id="key" type="password" placeholder="API key" aria-label="API key" autocomplete="off"><button id="reset" type="button">New chat</button></header>
+<main id="log" aria-live="polite"></main>
+<form id="form"><textarea id="text" aria-label="Message" placeholder="Ask about CustomiZer, describe a pack, or paste a server log" required maxlength="20000"></textarea><button id="send">Send</button></form>
+<script>
+const $ = id => document.getElementById(id);
+let conversationId = null;
+$('key').value = sessionStorage.zyraKey || '';
+$('key').onchange = () => sessionStorage.zyraKey = $('key').value;
+$('reset').onclick = () => { conversationId = null; $('log').replaceChildren(); };
+const headers = () => ({ 'X-Zyra-Key': $('key').value, 'X-Zyra-User': 'console' });
+// Model output is only ever inserted as text.
+function add(text, type) {
+  const div = document.createElement('div');
+  div.className = 'turn ' + (type || ''); div.textContent = text;
+  $('log').append(div); div.scrollIntoView({ block: 'end' });
+  return div;
+}
+async function download(pack) {
+  const response = await fetch('api/v1/packs/' + pack.id, { headers: headers() });
+  if (!response.ok) return add('Download failed.', 'meta');
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(await response.blob()); link.download = pack.name + '.zip'; link.click();
+  URL.revokeObjectURL(link.href);
+}
+$('text').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('form').requestSubmit(); } };
+$('form').onsubmit = async e => {
+  e.preventDefault();
+  if ($('send').disabled) return;
+  const message = $('text').value; $('text').value = '';
+  add(message, 'you'); const wait = add('Thinking…', 'meta'); $('send').disabled = true;
+  try {
+    const response = await fetch('api/v1/agent/ask', { method: 'POST', headers: { ...headers(), 'Content-Type': 'application/json' }, body: JSON.stringify({ message, conversationId }) });
+    const body = await response.json();
+    if (!response.ok) { add(body.error || 'Request failed (' + response.status + ')', 'meta'); return; }
+    conversationId = body.conversationId; add(body.message);
+    if (body.pack) { const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Download ' + body.pack.name + '.zip'; b.onclick = () => download(body.pack); add('').append(b); }
+    if (body.sources.length) add('Sources: ' + body.sources.join(' · '), 'meta');
+  } catch { add('ZYRA could not be reached.', 'meta'); }
+  finally { wait.remove(); $('send').disabled = false; $('text').focus(); }
+};
+</script>
+</body>
+</html>

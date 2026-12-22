@@ -1,19 +1,19 @@
-# ZYRA Discord adapter
+# ZYRA Discord bot
 
-Initial OWLang gateway adapter follows the actual OWCord command_router example.
-https://github.com/OW-Programing-Language/OWCord/blob/main/examples/command_router/main.ow
+`/ask question [log]`, native OWLang (LLVM) on OWCord. The bot shows "thinking", passes the question to ZYRA, and ZYRA
+writes the answer into that reply, with the pack attached if it built one. Each user has one conversation per channel.
 
-For local development, follow OWCord's build instructions, then copy main.ow into
-examples/zyra/main.ow inside the OWCord checkout and run it using the documented JVM provider.
-Configure DISCORD_BOT_TOKEN, DISCORD_APPLICATION_ID and DISCORD_GUILD_ID through environment variables.
-Use a dedicated development guild. Guild command synchronization may replace existing commands;
-use a dedicated ZYRA application rather than a shared bot.
+| Variable | |
+| --- | --- |
+| `DISCORD_BOT_TOKEN` | From the Discord developer portal |
+| `ZYRA_URL` | ZYRA's `https://` address, OWLang's HTTP client accepts nothing else |
+| `ZYRA_KEY` | The `discord` key of `ZYRA_API_KEYS` |
+| `DISCORD_GUILD_ID` | Optional. Registers the command in one server only, for testing |
 
-The /zyra command reports adapter availability privately. It does not claim backend availability.
-No token or customer data belongs in Git.
+```sh
+docker build -t zyra-bot discord-bot                                   # compiles and runs the offline tests
+docker compose -f compose.ai.yaml --profile discord up -d --build      # next to ZYRA
+```
 
-Remaining: pin SDK and compiler revisions, reproducible build, typed /ask command,
-authenticated backend HTTP transport, deferred response worker, message handling,
-attachment processing, offline and human-initiated live interaction tests.
-The verified upstream example uses a JVM transport provider; native LLVM compatibility
-must be established separately. No JDA, Node.js or Python bot framework is used.
+Invite it with the scopes `bot` and `applications.commands`. It needs no intents and cannot read other messages.
+Registering `/ask` leaves the application's other commands alone.

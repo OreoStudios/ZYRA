@@ -1,25 +1,25 @@
-# ZYRA architecture
+# Architecture
 
-The Java backend owns orchestration, knowledge retrieval, workspaces and pack validation.
-The OWLang/OWCord Discord service is an independent transport adapter.
-Ollama inference is private and CPU-compatible. No paid AI API is required.
+```
+website backend ─┐                       ┌─ knowledge   search in the bundle
+Discord bot ─────┼─ security ─ agent ────┼─ diagnostics log problems, addresses masked
+test page ───────┘   key, user, limit    ├─ generation  specification → files → check → ZIP
+                                         └─ Ollama or OpenAI
+```
 
-## Planned modules
-- agent: Spring AI orchestration and bounded tool execution
-- knowledge: version-aware retrieval from approved source-derived knowledge
-- ingestion: repository synchronization and parsing
-- assets: safe Blockbench, texture and sound inspection
-- workspace: tenant-scoped projects and immutable original assets
-- packs: generation, validation, repair and export
-- diagnostics: server log analysis
-- identity: authentication and licensing
-- evaluation: grounded answer and pack correctness tests
+| Module | Job |
+| --- | --- |
+| `agent` | Plans a question, answers it or designs a pack, remembers conversations, serves the API |
+| `knowledge` | The bundle and hybrid search |
+| `ingestion` | Builds the bundle (`index` profile) |
+| `generation` | Pack specification, builder, linter and storage |
+| `diagnostics` | Finds the lines that matter in a server log |
+| `security` | API keys, users, hourly limits |
 
-## Security boundaries
-Never expose raw proprietary source to customer-facing prompts.
-Treat uploaded assets and retrieved documents as untrusted data.
-Validate pack references and supported mechanics against the target plugin version.
-Sandbox server tests without network access or production credentials.
-Keep customer data isolated and private. Require explicit approval for publication.
+`ApplicationModules.verify()` checks the module boundaries in the tests.
 
-Phase 1 provides only the executable foundation and status endpoint.
+## Written but not connected
+
+`access`, `assets`, `delivery`, `evaluation`, `infrastructure`, `testing`, `workspaces` and `KnowledgeBoundary` are earlier
+prototypes with tests. Nothing calls them. Their pages in this folder describe what they would still need:
+licence checks, uploaded Blockbench models, a sandboxed Minecraft server and PostgreSQL, MinIO or Qdrant storage.

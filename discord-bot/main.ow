@@ -1,25 +1,128 @@
-# Run from a development OWCord checkout as examples/zyra/main.ow.
-import "@flow/src/App.ow"
-import "../../src/gateway/api/GatewayApi.ow"
-import "../../src/gateway/infra/JvmGateway.ow"
-import "../../src/rest/api/RestApi.ow"
-import "../../src/rest/infra/JvmRest.ow"
-import "../../src/client/OWCordClient.ow"
+# ZYRA's Discord bot, native OW (LLVM) on OWCord. It stays on the Gateway and passes /ask on to ZYRA.
+import "src/DiscordGateway.ow"
+import "src/Ask.ow"
+
+fn setting(name string, fallback string) -> string:
+  set value: system_text(ow_sys_env(name))
+  if: value == ""
+    return: fallback
+  return: value
+
+fn number(value int) -> string:
+  return: system_owned_text(ow_sys_format_int(value))
+
+fn later(backoff int) -> int:
+  set next: backoff * 2
+  if: next > 60000
+    return: 60000
+  return: next
 
 main:
-  set app: new App()
-  call: app.use_native_as(OWCord.JvmGateway, "DISCORD_GATEWAY")
-  call: app.use_native_as(OWCord.JvmRest, "DISCORD_REST")
-  call: assert(app.boot() == 1, "OWCord boot")
-  set gateway DISCORD_GATEWAY: app.service("gateway")
-  set rest DISCORD_REST: app.service("rest")
-  set bot: new OWCordClient(gateway, rest)
-  call: assert(bot.command("zyra", "Check ZYRA availability", "zyra_status") == 1)
-  call: assert(bot.sync_dev_commands() == 1, "register ZYRA commands")
+  set token: setting("DISCORD_BOT_TOKEN", "")
+  set guild: setting("DISCORD_GUILD_ID", "")
+  set zyra: setting("ZYRA_URL", "")
+  set key: setting("ZYRA_KEY", "")
+  if: token == ""
+    print: "Missing environment variable DISCORD_BOT_TOKEN"
+    return: 1
+  if: zyra == ""
+    print: "Missing environment variable ZYRA_URL, for example https://zyra.example.com"
+    return: 1
+  if: key == ""
+    print: "Missing environment variable ZYRA_KEY"
+    return: 1
+  if: ow_sys_net_init() != 0
+    print: "Network init failed"
+    return: 1
+
+  # State = [last sequence, waiting for a heartbeat ACK].
+  set gw: native_null()
+  set state: native_gateway_state()
+  set interval: 0
+  set last: ow_sys_monotonic_ms()
+  set retry: ow_sys_monotonic_ms()
+  set backoff: 1000
+  set session: ""
+  set resume: ""
+  set registered: 0
+
   while: 1 == 1
-    set event: bot.next(250)
-    if: event.kind == "command"
-      if: event.handler == "zyra_status"
-        call: bot.reply_private(event, "ZYRA Discord adapter is online. AI connection is not enabled yet.")
-    else if: event.kind == "ready"
-      print: "ZYRA Gateway READY"
+    set now: ow_sys_monotonic_ms()
+    if: gw == native_null()
+      if: now >= retry
+        set gw: gateway_open(resume)
+        if: gw != native_null()
+          set interval: gateway_start(gw, token, session, state[0])
+          if: interval == 0
+            call: native_gateway_close(gw)
+            set gw: native_null()
+          else:
+            set last: ow_sys_monotonic_ms()
+            set state[1]: 0
+        if: gw == native_null()
+          # A stale resume URL must not block a fresh login.
+          set resume: ""
+          print: "Discord Gateway unavailable, retrying in " + number(backoff / 1000) + " s"
+          set retry: now + backoff
+          set backoff: later(backoff)
+    else:
+      set alive: 1
+      if: now - last >= interval
+        if: state[1] == 1
+          print: "Discord stopped acknowledging heartbeats, reconnecting"
+          set alive: 0
+        else:
+          if: native_gateway_send_heartbeat(gw, state) != 0
+            set alive: 0
+          set last: now
+      if: alive == 1
+        set text: ws_next(gw, 0)
+        if: text == "#DEAD"
+          set alive: 0
+        else:
+          if: text != ""
+            set doc: ow_sys_json_parse(text)
+            if: doc != native_null()
+              set code: native_gateway_event(state, doc)
+              if: code == 1
+                set kind: system_json_string(doc, "t")
+                set d: ow_sys_json_get(doc, "d")
+                if: kind == "INTERACTION_CREATE"
+                  set status: ask_handle(d, zyra, key)
+                  if: status != 0
+                    if: status != 202
+                      print: "/ask was not accepted: HTTP " + number(status)
+                if: kind == "READY"
+                  set session: system_json_string(d, "session_id")
+                  set resume: system_json_string(d, "resume_gateway_url")
+                  set backoff: 1000
+                  print: "Online on Discord"
+                  if: registered == 0
+                    set status: ask_register(token, system_json_string(ow_sys_json_get(d, "application"), "id"), guild)
+                    if: status >= 200
+                      if: status < 300
+                        set registered: 1
+                    if: registered == 0
+                      print: "Discord refused the /ask command: HTTP " + number(status)
+                if: kind == "RESUMED"
+                  set backoff: 1000
+              if: code == 2
+                if: native_gateway_send_heartbeat(gw, state) != 0
+                  set alive: 0
+                set last: ow_sys_monotonic_ms()
+              if: code == 0-1
+                set alive: 0
+              if: code == 0-2
+                # Invalid session: start over with a new IDENTIFY.
+                set session: ""
+                set resume: ""
+                set state[0]: 0-1
+                set alive: 0
+              call: ow_sys_json_close(doc)
+      if: alive == 0
+        call: native_gateway_close(gw)
+        set gw: native_null()
+        set retry: now + backoff
+        set backoff: later(backoff)
+    call: ow_sys_sleep_ms(50)
+  return: 0

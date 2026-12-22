@@ -9,7 +9,7 @@ import java.util.*;
 import java.util.stream.Stream;
 
 public final class SourceIndexer {
-    private static final Set<String> EXTENSIONS = Set.of("java", "yaml", "yml", "json", "md");
+    private static final Set<String> EXTENSIONS = Set.of("java", "yaml", "yml", "json", "md", "html");
     private static final Set<String> EXCLUDED = Set.of("target", "build", "node_modules", "secrets", "credentials");
     private static final int MAX_BYTES = 512 * 1024;
     private static final int MAX_FILES = 20000;

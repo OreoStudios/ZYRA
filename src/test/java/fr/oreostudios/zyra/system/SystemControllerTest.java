@@ -13,6 +13,6 @@ class SystemControllerTest {
                 .perform(get("/api/v1/status"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("ZYRA"))
-                .andExpect(jsonPath("$.phase").value("foundation"));
+                .andExpect(jsonPath("$.phase").value("support-agent"));
     }
 }

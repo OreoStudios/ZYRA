@@ -14,7 +14,8 @@ final class ConversationMemory {
             Objects.requireNonNull(conversation);
         }
     }
-    record Turn(String question, String answer) {
+    /** @param pack the pack this conversation is working on, or null */
+    record Turn(String question, String answer, UUID pack) {
         Turn {
             Objects.requireNonNull(question);
             Objects.requireNonNull(answer);

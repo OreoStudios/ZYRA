@@ -1,0 +1,44 @@
+# Offline checks of the /ask payloads (no Discord or ZYRA connection).
+import "../src/Ask.ow"
+
+fn check(actual string, expected string) -> int:
+  if: actual != expected
+    print: "expected " + expected + " but got " + actual
+    call: ow_sys_fail("ask payload")
+  return: 0
+
+main:
+  set command: ow_sys_json_parse(ask_command())
+  if: command == native_null()
+    call: ow_sys_fail("command is not JSON")
+  call: check(system_json_string(command, "name"), "ask")
+  if: ow_sys_json_size(ow_sys_json_get(command, "options")) != 2
+    call: ow_sys_fail("options")
+  call: ow_sys_json_close(command)
+
+  set event: ow_sys_json_parse("{\"type\":2,\"id\":\"1\",\"token\":\"tok\",\"application_id\":\"22\",\"channel_id\":\"33\",\"member\":{\"user\":{\"id\":\"44\"}},\"data\":{\"name\":\"ask\",\"options\":[{\"name\":\"question\",\"value\":\"why \\\"red\\\"?\"},{\"name\":\"log\",\"value\":\"55\"}],\"resolved\":{\"attachments\":{\"55\":{\"url\":\"https://cdn.discordapp.com/a.log?x=1\"}}}}}")
+  call: check(ask_user(event), "44")
+  set body: ow_sys_json_parse(ask_body(event))
+  if: body == native_null()
+    call: ow_sys_fail("body is not JSON")
+  call: check(system_json_string(body, "application"), "22")
+  call: check(system_json_string(body, "channel"), "33")
+  call: check(system_json_string(body, "token"), "tok")
+  call: check(system_json_string(body, "question"), "why \"red\"?")
+  call: check(system_json_string(body, "attachment"), "https://cdn.discordapp.com/a.log?x=1")
+  call: ow_sys_json_close(body)
+  call: ow_sys_json_close(event)
+
+  # Private message, no log.
+  set event: ow_sys_json_parse("{\"type\":2,\"user\":{\"id\":\"66\"},\"data\":{\"name\":\"ask\",\"options\":[{\"name\":\"question\",\"value\":\"hi\"}]}}")
+  call: check(ask_user(event), "66")
+  set body: ow_sys_json_parse(ask_body(event))
+  call: check(system_json_string(body, "attachment"), "")
+  call: ow_sys_json_close(body)
+  call: ow_sys_json_close(event)
+  # Buttons and other commands are left alone, without any request.
+  set event: ow_sys_json_parse("{\"type\":2,\"data\":{\"name\":\"other\"}}")
+  if: ask_handle(event, "https://invalid.test", "k") != 0
+    call: ow_sys_fail("only /ask is handled")
+  call: ow_sys_json_close(event)
+  print: "ASK_TESTS_PASS"
