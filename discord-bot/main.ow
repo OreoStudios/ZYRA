@@ -1,4 +1,4 @@
-# ZYRA's Discord bot, native OW (LLVM) on OWCord. It stays on the Gateway and passes /ask on to ZYRA.
+# ZYRA's Discord bot, native OW (LLVM) on OWCord. It stays on the Gateway and passes /ask and the messages of one channel on to ZYRA.
 import "src/DiscordGateway.ow"
 import "src/Ask.ow"
 
@@ -13,13 +13,14 @@ fn number(value int) -> string:
 
 fn later(backoff int) -> int:
   set next: backoff * 2
-  if: next > 60000
-    return: 60000
+  if: next > 120000
+    return: 120000
   return: next
 
 main:
   set token: setting("DISCORD_BOT_TOKEN", "")
   set guild: setting("DISCORD_GUILD_ID", "")
+  set channel: setting("DISCORD_CHANNEL_ID", "")
   set zyra: setting("ZYRA_URL", "")
   set key: setting("ZYRA_KEY", "")
   if: token == ""
@@ -43,6 +44,7 @@ main:
   set retry: ow_sys_monotonic_ms()
   set backoff: 1000
   set session: ""
+  set self: ""
   set resume: ""
   set registered: 0
 
@@ -52,7 +54,7 @@ main:
       if: now >= retry
         set gw: gateway_open(resume)
         if: gw != native_null()
-          set interval: gateway_start(gw, token, session, state[0])
+          set interval: gateway_start(gw, token, channel, session, state[0])
           if: interval == 0
             call: native_gateway_close(gw)
             set gw: native_null()
@@ -92,7 +94,13 @@ main:
                   if: status != 0
                     if: status != 202
                       print: "/ask was not accepted: HTTP " + number(status)
+                if: kind == "MESSAGE_CREATE"
+                  if: message_wanted(d, channel, self) == 1
+                    set status: message_handle(d, text, zyra, key, token)
+                    if: status != 202
+                      print: "A message was not accepted: HTTP " + number(status)
                 if: kind == "READY"
+                  set self: system_json_string(ow_sys_json_get(d, "user"), "id")
                   set session: system_json_string(d, "session_id")
                   set resume: system_json_string(d, "resume_gateway_url")
                   set backoff: 1000
@@ -120,6 +128,8 @@ main:
                 set alive: 0
               call: ow_sys_json_close(doc)
       if: alive == 0
+        if: session == ""
+          print: "Discord closed the connection. Check DISCORD_BOT_TOKEN, and Message Content Intent if DISCORD_CHANNEL_ID is set"
         call: native_gateway_close(gw)
         set gw: native_null()
         set retry: now + backoff

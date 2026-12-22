@@ -26,13 +26,14 @@ class AgentService {
     private static final String MISSING = "NOT_IN_DOCS";
 
     record Reply(String message, UUID conversationId, List<String> sources, PackStore.Stored pack) {}
-    record Plan(String language, boolean build, String question, List<String> keywords) {}
+    record Plan(String language, boolean support, boolean build, String question, List<String> keywords) {}
 
     /** Closed lists and short words: an open-ended schema lets small models ramble until the answer is cut off. */
     private static final String PLAN_SCHEMA = """
-            {"type": "object", "required": ["language", "build", "question", "keywords"], "properties": {
+            {"type": "object", "required": ["language", "support", "build", "question", "keywords"], "properties": {
               "language": {"type": "string", "enum": ["English", "French", "Spanish", "Portuguese", "German", "Italian", "Dutch",
                 "Polish", "Russian", "Turkish", "Arabic", "Chinese", "Japanese", "Korean", "Other"]},
+              "support": {"type": "boolean"},
               "build": {"type": "boolean"},
               "question": {"type": "string", "maxLength": 200},
               "keywords": {"type": "array", "minItems": 2, "maxItems": 8, "items": {"type": "string", "maxLength": 30}}}}
@@ -64,6 +65,11 @@ class AgentService {
     }
 
     Reply ask(UUID owner, UUID conversation, String question) throws IOException, InterruptedException {
+        return chat(owner, conversation, question, null).orElseThrow();
+    }
+
+    /** Empty when the message is small talk. accepted runs before the slow part; null answers every message. */
+    Optional<Reply> chat(UUID owner, UUID conversation, String question, Runnable accepted) throws IOException, InterruptedException {
         var session = new ConversationMemory.Session(owner, conversation == null ? UUID.randomUUID() : conversation);
         if (!slots.tryAcquire(WAIT_SECONDS, TimeUnit.SECONDS)) throw new BusyException();
         try {
@@ -71,6 +77,10 @@ class AgentService {
             UUID current = history.isEmpty() ? null : history.getLast().pack();
             boolean log = LogReader.isLog(question);
             Plan plan = plan(log ? describe(question) : question, history);
+            if (accepted != null) {
+                if (!log && !plan.support()) return Optional.empty();
+                accepted.run();
+            }
             Set<String> sources = new LinkedHashSet<>();
             PackStore.Stored created = null;
             String answer;
@@ -83,7 +93,7 @@ class AgentService {
                 answer = answer(question, log, plan, history, sources);
             }
             memory.append(session, new ConversationMemory.Turn(cut(question), cut(answer), created == null ? current : created.id()));
-            return new Reply(answer, session.conversation(), List.copyOf(sources), created);
+            return Optional.of(new Reply(answer, session.conversation(), List.copyOf(sources), created));
         } finally {
             slots.release();
         }
@@ -94,12 +104,12 @@ class AgentService {
         String context = history.isEmpty() ? "" : "PREVIOUS MESSAGE\n" + cut(history.getLast().question()) + "\n\n";
         try {
             Plan plan = plans.convert(planner.prompt().messages(new UserMessage(context + "MESSAGE\n" + question)).call().content());
-            if (plan != null) return new Plan("Other".equals(plan.language()) ? null : plan.language(), plan.build(), plan.question(),
+            if (plan != null) return new Plan("Other".equals(plan.language()) ? null : plan.language(), plan.support(), plan.build(), plan.question(),
                     Objects.requireNonNullElse(plan.keywords(), List.of()));
         } catch (RuntimeException e) {
             LOG.warn("No plan for this question: {}", e.getMessage());
         }
-        return new Plan(null, false, null, List.of());
+        return new Plan(null, true, false, null, List.of());
     }
 
     private String answer(String question, boolean log, Plan plan, List<ConversationMemory.Turn> history, Set<String> sources) {

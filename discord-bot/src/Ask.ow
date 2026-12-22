@@ -82,3 +82,30 @@ fn ask_handle(event ptr, zyra string, key string) -> int:
     set path: "webhooks/" + system_json_string(event, "application_id") + "/" + token + "/messages/@original"
     call: ask_status(ow_sys_http("PATCH", discord + path, "", "{\"content\":" + system_json_quote(ask_problem(status)) + "}"))
   return: status
+
+# A message in the support channel. text is the whole MESSAGE_CREATE event: ZYRA reads it and decides whether to reply.
+fn message_body(token string, text string) -> string:
+  return: "{\"token\":" + system_json_quote(token) + ",\"event\":" + text + "}"
+
+# channel "" turns this off. The bot's own replies arrive here too and must never be answered.
+fn message_wanted(event ptr, channel string, self string) -> int:
+  if: channel == ""
+    return: 0
+  if: system_json_string(event, "channel_id") != channel
+    return: 0
+  set author: system_json_string(ow_sys_json_get(event, "author"), "id")
+  if: author == ""
+    return: 0
+  if: author == self
+    return: 0
+  return: 1
+
+fn message_handle(event ptr, text string, zyra string, key string, token string) -> int:
+  set author: ow_sys_json_get(event, "author")
+  set status: ask_status(ow_sys_http("POST", zyra + "/api/v1/discord/message", "Zyra " + key + " " + system_json_string(author, "id"), message_body(token, text)))
+  if: status != 202
+    # Two bots must not answer each other's error messages forever.
+    if: ow_sys_json_get(author, "bot") == native_null()
+      set reply: "{\"content\":" + system_json_quote(ask_problem(status)) + ",\"message_reference\":{\"message_id\":" + system_json_quote(system_json_string(event, "id")) + ",\"fail_if_not_exists\":false},\"allowed_mentions\":{\"parse\":[]}}"
+      call: ask_status(native_rest_request("POST", "channels/" + system_json_string(event, "channel_id") + "/messages", token, reply))
+  return: status

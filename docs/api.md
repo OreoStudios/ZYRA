@@ -9,6 +9,7 @@ application has authenticated. Never put the key in a web page: the website's ow
 | `GET /api/v1/packs/{id}` | Downloads a pack built for this user |
 | `POST /api/v1/packs/validate` | Multipart field `file`, a pack ZIP. Returns `valid` and `problems` |
 | `POST /api/v1/discord/ask` | Used by the Discord bot, answers 202 and edits the Discord reply later |
+| `POST /api/v1/discord/message` | A message of the support channel. Answers 202, then replies in Discord if the message needs support |
 | `GET /api/v1/status` | Public |
 
 An answer looks like this. Send `conversationId` back to continue, `pack` is null when none was built.

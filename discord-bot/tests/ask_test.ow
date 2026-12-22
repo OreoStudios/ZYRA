@@ -41,4 +41,22 @@ main:
   if: ask_handle(event, "https://invalid.test", "k") != 0
     call: ow_sys_fail("only /ask is handled")
   call: ow_sys_json_close(event)
+
+  # The support channel: only that channel, and never the bot itself.
+  set text: "{\"t\":\"MESSAGE_CREATE\",\"d\":{\"id\":\"77\",\"channel_id\":\"33\",\"content\":\"why \\\"red\\\"?\",\"author\":{\"id\":\"44\"}}}"
+  set doc: ow_sys_json_parse(text)
+  set event: ow_sys_json_get(doc, "d")
+  if: message_wanted(event, "33", "99") != 1
+    call: ow_sys_fail("channel message is wanted")
+  if: message_wanted(event, "34", "99") != 0
+    call: ow_sys_fail("other channel")
+  if: message_wanted(event, "33", "44") != 0
+    call: ow_sys_fail("own message")
+  if: message_wanted(event, "", "99") != 0
+    call: ow_sys_fail("no channel set")
+  set body: ow_sys_json_parse(message_body("tok", text))
+  call: check(system_json_string(body, "token"), "tok")
+  call: check(system_json_string(ow_sys_json_get(ow_sys_json_get(body, "event"), "d"), "content"), "why \"red\"?")
+  call: ow_sys_json_close(body)
+  call: ow_sys_json_close(doc)
   print: "ASK_TESTS_PASS"
