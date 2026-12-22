@@ -14,7 +14,6 @@ import org.springframework.ai.model.ModelOptionsUtils;
  */
 class CodeReader {
     private static final Logger LOG = LoggerFactory.getLogger(CodeReader.class);
-    private static final int PASSAGES = 5;
     /** Sales and licences are for the team, and the code would only answer with something that sounds alike. */
     private static final Pattern NOT_FOR_CODE = Pattern.compile(
             "(?i)licen[cs]e|refund|purchas|\\bbuy|source code|\\b(?:cost|price)s? (?:of |for )?(?:the )?(?:plugin|customizer)|(?:plugin|customizer) (?:cost|price)");
@@ -27,18 +26,20 @@ class CodeReader {
 
     private final ChatClient client;
     private final KnowledgeBase knowledge;
+    private final int passages;
     private final BeanOutputConverter<Facts> converter = new BeanOutputConverter<>(Facts.class);
 
     CodeReader(ChatClient.Builder builder, ModelProvider models, KnowledgeBase knowledge) {
         this.client = builder.clone().defaultSystem(ZyraPersonality.CODE_READER).defaultOptions(
                 models.json("facts", ModelOptionsUtils.jsonToMap(SCHEMA), 700)).build();
         this.knowledge = knowledge;
+        this.passages = models.codePassages();
     }
 
     /** The documentation can still answer when this fails, so it never ends the request. */
-    List<String> facts(String question) {
+    List<String> facts(String question, List<String> keywords) {
         if (NOT_FOR_CODE.matcher(question).find()) return List.of();
-        var code = knowledge.code(List.of(question), PASSAGES);
+        var code = knowledge.code(question, keywords.isEmpty() ? List.of(question) : List.of(question, String.join(" ", keywords)), passages);
         if (code.isEmpty()) return List.of();
         var prompt = new StringBuilder("CODE\n");
         for (var passage : code) prompt.append("// ").append(passage.title()).append('\n').append(passage.text()).append("\n\n");
@@ -47,7 +48,9 @@ class CodeReader {
             var read = converter.convert(client.prompt().messages(new org.springframework.ai.chat.messages.UserMessage(prompt.toString())).call().content());
             if (read == null || read.facts() == null) return List.of();
             var guard = new CodeGuard(code);
-            return read.facts().stream().filter(guard::allows).toList();
+            var allowed = read.facts().stream().filter(guard::allows).toList();
+            LOG.debug("Question: {}\nCode: {}\nFacts: {}\nAllowed: {}", question, code.stream().map(Passage::title).toList(), read.facts(), allowed);
+            return allowed;
         } catch (RuntimeException e) {
             LOG.warn("Could not read the code for this question: {}", e.getMessage());
             return List.of();

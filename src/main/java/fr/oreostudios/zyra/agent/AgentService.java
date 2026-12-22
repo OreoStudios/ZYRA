@@ -116,7 +116,7 @@ class AgentService {
                     + MISSING + ".)", sources);
             if (!answer.contains(MISSING)) return answer;
             // The documentation is quicker and easier to read right, so the code only fills its gaps.
-            var facts = codeReader.facts(plan.question());
+            var facts = codeReader.facts(plan.question(), plan.keywords());
             if (!facts.isEmpty()) {
                 sources.add("CustomiZer source code");
                 found += "[Read from the source code]\n- " + String.join("\n- ", facts) + "\n\n";

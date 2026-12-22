@@ -14,6 +14,11 @@ interface ModelProvider {
     /** Without tools the model cannot search again, so it is given more passages at once. */
     boolean tools();
 
+    /** A hosted model reads more code without mixing it up. */
+    default int codePassages() {
+        return tools() ? 5 : 10;
+    }
+
     default int passages() {
         return tools() ? 6 : 12;
     }

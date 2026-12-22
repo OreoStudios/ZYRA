@@ -27,6 +27,7 @@ Conversations live in memory: 12 turns each, 1000 conversations, gone after a re
 | --- | --- | --- |
 | `ZYRA_API_KEYS` | required | `website=<key>,discord=<key>`, at least 24 characters each |
 | `ZYRA_PROVIDER` | `ollama` | `ollama` or `openai` |
+| `ZYRA_OPENAI_READS_SOURCE` | false | Send matching source code to OpenAI when the documentation lacks the answer |
 | `ZYRA_CHAT_MODEL` | `qwen3:8b` | Any Ollama model that supports tools |
 | `OPENAI_API_KEY` | | Required for `openai` |
 | `ZYRA_OPENAI_MODEL` | `gpt-6.1-terra` | `gpt-6-luna` is cheaper, `gpt-6.2-sol` stronger |

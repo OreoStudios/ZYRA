@@ -5,7 +5,7 @@
   It is optional. The prompt that holds code never holds the user's message, only an English question written by the
   planner. It returns short facts, and a filter drops those with code, internal names or copied lines. The prompt that
   answers the user only gets the facts. This stops copying, not every description of how something works.
-- **OpenAI**, when chosen, receives questions and documentation but never the source. See [deployment](deployment.md#openai).
+- **OpenAI**, when chosen, receives questions and documentation. It only receives source code with `ZYRA_OPENAI_READS_SOURCE=true`. See [deployment](deployment.md#openai).
 - **Keys** are required from every address, also localhost, because a reverse proxy makes all visitors look local.
   ZYRA trusts an application to name its user correctly. Give each application its own key.
 - **Users** only reach their own conversations and packs. The same id from two applications is two users.

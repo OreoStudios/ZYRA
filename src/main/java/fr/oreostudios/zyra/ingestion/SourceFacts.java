@@ -77,7 +77,7 @@ final class SourceFacts {
         };
     }
 
-    /** {@code .../customiZer/entity/internal/SkillRunner.java} becomes "entity: skill runner". */
+    /** {@code .../customiZer/entity/internal/SeatEngine.java} becomes "entity: seat engine". */
     private static String topic(String path) {
         String[] parts = path.split("/");
         String file = words(parts[parts.length - 1].replaceFirst("\\.java$", ""));

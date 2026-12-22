@@ -58,7 +58,8 @@ class BundleBuilder implements ApplicationRunner {
         LOG.info("Wrote {} passages for CustomiZer {} to {}", passages.size(), version, output.toAbsolutePath());
         var code = code(source, version);
         if (code.isEmpty()) return;
-        new KnowledgeBundle(version, "", code).write(codeOutput);
+        // The documentation was just embedded with the same model, so it is known to work.
+        new KnowledgeBundle(version, model, model.isBlank() ? code : embed(code)).write(codeOutput);
         LOG.info("Wrote {} private code passages to {}", code.size(), codeOutput.toAbsolutePath());
     }
 

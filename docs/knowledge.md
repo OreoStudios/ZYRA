@@ -17,7 +17,7 @@ A passage that looks like it contains a credential is skipped with a warning. Re
 ## Source code
 
 The documentation answers first. Only when it does not hold the answer, a separate model call reads the best matching
-methods and returns facts for a second try. Giving code facts to every question made right answers wrong and slower.
+methods (found by words and by meaning) and returns facts for a second try. Giving code facts to every question made right answers wrong and slower.
 Payments, marketplace, licence, platform, security and utility packages are never included.
 
 ## Search

@@ -22,14 +22,15 @@ public class KnowledgeBase {
     private final EmbeddingModel embeddings;
 
     public KnowledgeBase(@Value("${zyra.knowledge.bundle}") Path file, @Value("${zyra.knowledge.code}") Path codeFile, @Value("${zyra.model.provider}") String provider,
+                         @Value("${zyra.model.openai.reads-source}") boolean sendSource,
                          EmbeddingModel embeddings) throws IOException {
         if (!Files.isRegularFile(file)) throw new IllegalStateException("No knowledge bundle at " + file.toAbsolutePath()
                 + ". Build it with the index profile first, see docs/knowledge.md");
         var bundle = KnowledgeBundle.read(file);
         this.index = new KnowledgeIndex(bundle.passages());
         this.version = bundle.version();
-        // The source may only be read by a model on our own machines, so it is not even loaded for a hosted one.
-        var source = "ollama".equals(provider) && Files.isRegularFile(codeFile) ? KnowledgeBundle.read(codeFile) : null;
+        // A hosted model receives what it reads, so without the owner's decision the source is not even loaded.
+        var source = ("ollama".equals(provider) || sendSource) && Files.isRegularFile(codeFile) ? KnowledgeBundle.read(codeFile) : null;
         if (source != null && !source.version().equals(version)) {
             LOG.warn("Ignoring the code of CustomiZer {}: the documentation is for {}. Index again", source.version(), version);
             source = null;
@@ -63,8 +64,8 @@ public class KnowledgeBase {
     }
 
     /** Private source. Never put it in a prompt that holds a user's message. */
-    public List<Passage> code(List<String> queries, int limit) {
-        return code.search(queries, null, limit);
+    public List<Passage> code(String question, List<String> queries, int limit) {
+        return code.search(queries, hasCode() ? embed(question) : null, limit);
     }
 
     /** A stopped or missing embedding model lowers recall, it must not take support offline. */

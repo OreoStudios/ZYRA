@@ -23,7 +23,8 @@ project first: ZYRA limits requests per user, not the total cost.
 
 - Questions, conversations, the lines ZYRA keeps from server logs and pack requests are sent to OpenAI, with the
   documentation passages. Tell your users. `store` is off for every request.
-- The source code is never sent. ZYRA does not even load `code.jsonl.gz` and answers from the documentation only.
+- The source code is not sent by default: ZYRA does not even load `code.jsonl.gz`. With `ZYRA_OPENAI_READS_SOURCE=true`
+  up to ten matching code passages go to OpenAI for each question the documentation does not answer.
 - The model gets 12 passages instead of 6, because it has no search tool.
 - Search by meaning still uses `bge-m3` in Ollama, which is small enough for a CPU. Without it the word search continues alone.
 

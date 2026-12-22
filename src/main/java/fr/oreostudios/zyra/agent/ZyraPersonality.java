@@ -30,7 +30,7 @@ final class ZyraPersonality {
             describe it as JSON:
             - language: the language the MESSAGE is written in. Commands, file names and log lines do not count.
             - build: true only if the user orders you to make content for them or to change what you just made.
-              Questions such as "how do I create a sword?" are false.
+              Questions such as "how do I create a sword?" are false, and so are requests to write, show or translate code.
             - question: the MESSAGE as one short, complete ENGLISH question. Keep keys, numbers and log text exactly.
             - keywords: 3 to 8 single ENGLISH words to search the English documentation with, translated from the message.
               Give both the verb and the noun of an action, for example "evolve", "evolution".

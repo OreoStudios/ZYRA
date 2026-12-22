@@ -65,9 +65,9 @@ class AgentServiceTest {
     @Test void readsTheCodeOnlyForWhatTheDocumentationLacks() throws Exception {
         String plan = "{\"build\":false,\"language\":\"English\",\"question\":\"What is the limit?\",\"keywords\":[\"limit\"]}";
         when(knowledge.hasCode()).thenReturn(true);
-        when(knowledge.code(List.of("What is the limit?"), 5)).thenReturn(List.of(new Passage("A.java#1", "Seats: check", "int secretField = 3;", null)));
+        when(knowledge.code("What is the limit?", List.of("What is the limit?", "limit"), 5)).thenReturn(List.of(new Passage("A.java#1", "Seats: check", "int secretField = 3;", null)));
         assertEquals("0 to 3", ask(owner, null, "limit?", plan, "0 to 3").message());
-        verify(knowledge, never()).code(any(), anyInt());
+        verify(knowledge, never()).code(any(), any(), anyInt());
 
         prompts.clear();
         var reply = ask(owner, null, "limit? SECRETWORD", plan, "NOT_IN_DOCS.", "{\"facts\":[\"The limit is 3.\",\"It is secretField\"]}", "3");
