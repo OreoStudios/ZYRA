@@ -26,18 +26,25 @@ class AgentService {
     private static final String MISSING = "NOT_IN_DOCS";
 
     record Reply(String message, UUID conversationId, List<String> sources, PackStore.Stored pack) {}
-    record Plan(String language, boolean support, boolean build, String question, List<String> keywords) {}
+    record Plan(String language, String topic, boolean build, String question, List<String> keywords) {}
 
     /** Closed lists and short words: an open-ended schema lets small models ramble until the answer is cut off. */
     private static final String PLAN_SCHEMA = """
-            {"type": "object", "required": ["language", "support", "build", "question", "keywords"], "properties": {
+            {"type": "object", "required": ["language", "topic", "build", "question", "keywords"], "properties": {
               "language": {"type": "string", "enum": ["English", "French", "Spanish", "Portuguese", "German", "Italian", "Dutch",
                 "Polish", "Russian", "Turkish", "Arabic", "Chinese", "Japanese", "Korean", "Other"]},
-              "support": {"type": "boolean"},
+              "topic": {"type": "string", "enum": ["customizer", "unrelated", "chat"]},
               "build": {"type": "boolean"},
               "question": {"type": "string", "maxLength": 200},
               "keywords": {"type": "array", "minItems": 2, "maxItems": 8, "items": {"type": "string", "maxLength": 30}}}}
             """;
+
+    /** Fixed sentences: a refusal costs no second model call, and no clever message can talk it round. */
+    private static final Map<String, String> ONLY_CUSTOMIZER = Map.of(
+            "French", "Je réponds seulement aux questions sur CustomiZer : objets, armures, meubles, menus, créatures, packs et erreurs du serveur.",
+            "Spanish", "Solo respondo preguntas sobre CustomiZer: objetos, armaduras, muebles, menús, criaturas, packs y errores del servidor.",
+            "German", "Ich beantworte nur Fragen zu CustomiZer: Items, Rüstungen, Möbel, Menüs, Kreaturen, Packs und Serverfehler.");
+    static final String ONLY_CUSTOMIZER_ENGLISH = "I only help with CustomiZer: items, armor, furniture, menus, creatures, packs and server errors.";
 
     static final class BusyException extends RuntimeException {}
 
@@ -78,8 +85,13 @@ class AgentService {
             boolean log = LogReader.isLog(question);
             Plan plan = plan(log ? describe(question) : question, history);
             if (accepted != null) {
-                if (!log && !plan.support()) return Optional.empty();
+                if (!log && "chat".equals(plan.topic())) return Optional.empty();
                 accepted.run();
+            }
+            // Not remembered: a refused message must not become the context of the next one.
+            if (!log && ("unrelated".equals(plan.topic()) || "chat".equals(plan.topic()))) {
+                String refusal = plan.language() == null ? ONLY_CUSTOMIZER_ENGLISH : ONLY_CUSTOMIZER.getOrDefault(plan.language(), ONLY_CUSTOMIZER_ENGLISH);
+                return Optional.of(new Reply(refusal, session.conversation(), List.of(), null));
             }
             Set<String> sources = new LinkedHashSet<>();
             PackStore.Stored created = null;
@@ -104,12 +116,12 @@ class AgentService {
         String context = history.isEmpty() ? "" : "PREVIOUS MESSAGE\n" + cut(history.getLast().question()) + "\n\n";
         try {
             Plan plan = plans.convert(planner.prompt().messages(new UserMessage(context + "MESSAGE\n" + question)).call().content());
-            if (plan != null) return new Plan("Other".equals(plan.language()) ? null : plan.language(), plan.support(), plan.build(), plan.question(),
+            if (plan != null) return new Plan("Other".equals(plan.language()) ? null : plan.language(), plan.topic(), plan.build(), plan.question(),
                     Objects.requireNonNullElse(plan.keywords(), List.of()));
         } catch (RuntimeException e) {
             LOG.warn("No plan for this question: {}", e.getMessage());
         }
-        return new Plan(null, true, false, null, List.of());
+        return new Plan(null, null, false, null, List.of());
     }
 
     private String answer(String question, boolean log, Plan plan, List<ConversationMemory.Turn> history, Set<String> sources) {

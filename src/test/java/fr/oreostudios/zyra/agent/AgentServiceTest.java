@@ -79,15 +79,33 @@ class AgentServiceTest {
 
     @Test void answersAChatMessageOnlyWhenItNeedsSupport() throws Exception {
         var accepted = new java.util.concurrent.atomic.AtomicInteger();
-        String plan = "{\"support\":%s,\"build\":false,\"language\":\"English\",\"keywords\":[\"seat\"]}";
-        model.add(plan.formatted(false));
+        String plan = "{\"topic\":\"%s\",\"build\":false,\"language\":\"English\",\"keywords\":[\"seat\"]}";
+        model.add(plan.formatted("chat"));
         assertTrue(service.chat(owner, null, "thanks!", accepted::incrementAndGet).isEmpty());
         assertEquals(0, accepted.get());
-        model.addAll(List.of(plan.formatted(true), "0 to 3"));
+        model.addAll(List.of(plan.formatted("customizer"), "0 to 3"));
         assertEquals("0 to 3", service.chat(owner, null, "seat height?", accepted::incrementAndGet).orElseThrow().message());
         model.addAll(List.of("FAIL", "fine"));
         assertTrue(service.chat(owner, null, "seats?", accepted::incrementAndGet).isPresent());
         assertEquals(2, accepted.get());
+    }
+
+    @Test void refusesEverythingThatIsNotAboutCustomiZer() throws Exception {
+        String plan = "{\"topic\":\"%s\",\"build\":true,\"language\":\"%s\",\"keywords\":[\"count\"]}";
+        var refused = ask(owner, null, "count until 1000", plan.formatted("unrelated", "English"));
+        assertEquals(AgentService.ONLY_CUSTOMIZER_ENGLISH, refused.message());
+        assertNull(refused.pack());
+        assertTrue(ask(owner, null, "compte jusqu'à 1000", plan.formatted("unrelated", "French")).message().startsWith("Je réponds seulement"));
+        assertEquals(AgentService.ONLY_CUSTOMIZER_ENGLISH, ask(owner, null, "hello", plan.formatted("chat", "Polish")).message());
+        verify(knowledge, never()).search(any(), any(), anyInt());
+
+        prompts.clear();
+        ask(owner, refused.conversationId(), "seat height?", ASK, "0 to 3");
+        assertFalse(prompts.getFirst().contains("1000"));
+
+        model.add(plan.formatted("unrelated", "English"));
+        assertEquals(AgentService.ONLY_CUSTOMIZER_ENGLISH, service.chat(owner, null, "count until 1000", () -> {}).orElseThrow().message());
+        assertTrue(model.isEmpty());
     }
 
     @Test void answersEvenWithoutAPlan() throws Exception {
