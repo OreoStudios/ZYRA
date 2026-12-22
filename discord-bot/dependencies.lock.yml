@@ -1,0 +1,12 @@
+format: 1
+dependencies:
+  - name: "owsystem"
+    repository: "github"
+    path: "OW-Programing-Language/ow-lang"
+    version: "6bc857e5eac57edcced263a7b75a498fff6f72e3"
+    commit: "6bc857e5eac57edcced263a7b75a498fff6f72e3"
+  - name: "owcord"
+    repository: "github"
+    path: "OW-Programing-Language/OWCord"
+    version: "92e9806414ddeb8c4d68b6de3b9e4f93d1936f37"
+    commit: "92e9806414ddeb8c4d68b6de3b9e4f93d1936f37"

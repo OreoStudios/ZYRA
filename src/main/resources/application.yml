@@ -1,6 +1,10 @@
 spring:
   application:
     name: zyra
+  servlet:
+    multipart:
+      max-file-size: 25MB
+      max-request-size: 26MB
 management:
   endpoints:
     web:
@@ -9,3 +13,12 @@ management:
   endpoint:
     health:
       show-details: never
+zyra:
+  packs:
+    directory: ${ZYRA_PACKS:data/packs}
+  knowledge:
+    bundle: ${ZYRA_KNOWLEDGE_BUNDLE:data/knowledge.jsonl.gz}
+    # Private: this file is the source code. Without it ZYRA answers from the documentation only.
+    code: ${ZYRA_CODE_BUNDLE:data/code.jsonl.gz}
+    # Empty turns vectors off and keeps keyword search only.
+    embedding-model: ${ZYRA_EMBEDDING_MODEL:bge-m3}

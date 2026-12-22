@@ -1,0 +1,62 @@
+# A Discord Gateway session that stays open so the bot shows online, on OWCord's native helpers:
+# HELLO -> IDENTIFY (or RESUME) -> heartbeats at Discord's interval, acknowledgements, reconnects.
+# No intents: slash commands arrive without any, so the bot never sees other messages.
+import "@owcord/native/NativeGateway.ow"
+
+# Next complete text message, without blocking longer than wait ms when nothing arrives.
+# "" = nothing yet, "#DEAD" = the socket closed or failed (never a valid message).
+fn ws_next(socket ptr, wait int) -> string:
+  set start: ow_sys_monotonic_ms()
+  set message: ""
+  while: 1 == 1
+    set status: native_gateway_poll(socket)
+    if: status < 0
+      return: "#DEAD"
+    if: status == 0
+      if: message == ""
+        if: ow_sys_monotonic_ms() - start >= wait
+          return: ""
+      else:
+        # Half a message: keep reading, but not forever.
+        if: ow_sys_monotonic_ms() - start > 10000
+          return: "#DEAD"
+      call: ow_sys_sleep_ms(5)
+    else:
+      set flags: ow_sys_ws_flags(socket)
+      if: native_gateway_flag(flags, 8) == 1
+        return: "#DEAD"
+      if: native_gateway_flag(flags, 16) == 0
+        if: native_gateway_flag(flags, 64) == 0
+          if: native_gateway_flag(flags, 2) == 0
+            set message: message + native_gateway_chunk(socket)
+            if: len(message) > 4194304
+              return: "#DEAD"
+            if: ow_sys_ws_more(socket) == 0
+              if: native_gateway_flag(flags, 4) == 0
+                return: message
+  return: ""
+
+# IDENTIFY with a presence: "Listening to /ask".
+fn gateway_identify(token string) -> string:
+  return: "{\"op\":2,\"d\":{\"token\":" + system_json_quote(token) + ",\"intents\":0,\"properties\":{\"os\":\"linux\",\"browser\":\"OWCord\",\"device\":\"OWCord\"},\"presence\":{\"since\":null,\"activities\":[{\"name\":\"/ask\",\"type\":2}],\"status\":\"online\",\"afk\":false}}}"
+
+# resume: the resume_gateway_url from READY, or "" for the default gateway.
+fn gateway_open(resume string) -> ptr:
+  if: resume == ""
+    return: native_gateway_open()
+  return: ow_sys_ws_open(resume + "/?v=10&encoding=json")
+
+# Reads HELLO and sends RESUME (session given) or IDENTIFY. Returns the heartbeat interval, 0 on failure.
+fn gateway_start(socket ptr, token string, session string, seq int) -> int:
+  set hello: ws_next(socket, 10000)
+  if: hello == "#DEAD"
+    return: 0
+  set interval: native_gateway_interval(hello)
+  if: interval == 0
+    return: 0
+  set payload: gateway_identify(token)
+  if: session != ""
+    set payload: native_gateway_resume(token, session, seq)
+  if: native_gateway_send(socket, payload) != 0
+    return: 0
+  return: interval

@@ -7,7 +7,7 @@ import org.springframework.web.bind.annotation.RestController;
 class SystemController {
     @GetMapping("/api/v1/status")
     Status status() {
-        return new Status("ZYRA", "foundation");
+        return new Status("ZYRA", "support-agent");
     }
 
     record Status(String name, String phase) {}

@@ -1,12 +1,46 @@
 spring:
+  config:
+    # The same private file Docker Compose reads. Real environment variables win over it.
+    import: "optional:file:.env[.properties]"
+  http:
+    client:
+      connect-timeout: 5s
+      # One model turn on a CPU can take minutes.
+      read-timeout: ${ZYRA_MODEL_TIMEOUT:5m}
   ai:
+    model:
+      # Turns the built-in Ollama chat model off when another provider is chosen.
+      chat: ${zyra.model.provider}
+    retry:
+      max-attempts: 2
     ollama:
       base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
       chat:
         options:
           model: ${ZYRA_CHAT_MODEL:qwen3:8b}
           temperature: 0.2
+          # Ollama cuts prompts at its own small default, which would silently drop the knowledge.
+          num-ctx: ${ZYRA_CONTEXT:12288}
       init:
         pull-model-strategy: never
 server:
-  address: 127.0.0.1
+  address: ${SERVER_ADDRESS:127.0.0.1}
+zyra:
+  model:
+    # ollama: free and private, on your own machine. openai: paid, questions leave your server.
+    provider: ${ZYRA_PROVIDER:ollama}
+    openai:
+      api-key: ${OPENAI_API_KEY:}
+      name: ${ZYRA_OPENAI_MODEL:gpt-6.1-terra}
+      # none, low, medium or high. More is slower and costs more.
+      effort: ${ZYRA_OPENAI_EFFORT:low}
+      base-url: ${OPENAI_BASE_URL:https://api.openai.com}
+  security:
+    # website=<key>,discord=<key>
+    api-keys: ${ZYRA_API_KEYS}
+    requests-per-hour: ${ZYRA_REQUESTS_PER_HOUR:40}
+  agent:
+    # Questions answered at the same time. Raise it together with OLLAMA_NUM_PARALLEL.
+    parallel: ${ZYRA_PARALLEL:1}
+    # Reasoning models answer several times slower with thinking on.
+    thinking: ${ZYRA_THINKING:false}

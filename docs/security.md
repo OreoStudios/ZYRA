@@ -1,16 +1,19 @@
-# Security and privacy boundary
+# Security
 
-The knowledge boundary selects only reviewed public knowledge and the authenticated customer's
-private documents for customer-facing model context. Raw proprietary source and secrets are excluded.
-Classification and owner metadata must come from trusted server-side records, never model output or
-customer input. Initial context limits are 16 documents, 8000 characters per document and 32000 total.
+- **Knowledge bundle**: what it holds can be quoted to users, so treat everything in it as public. See [knowledge](knowledge.md).
+- **Source code** is in `code.jsonl.gz`, which is as private as the repository: anyone who gets the file has the code.
+  It is optional. The prompt that holds code never holds the user's message, only an English question written by the
+  planner. It returns short facts, and a filter drops those with code, internal names or copied lines. The prompt that
+  answers the user only gets the facts. This stops copying, not every description of how something works.
+- **OpenAI**, when chosen, receives questions and documentation but never the source. See [deployment](deployment.md#openai).
+- **Keys** are required from every address, also localhost, because a reverse proxy makes all visitors look local.
+  ZYRA trusts an application to name its user correctly. Give each application its own key.
+- **Users** only reach their own conversations and packs. The same id from two applications is two users.
+- **Logs** are reduced to warnings and errors. IP addresses and credentials are masked before the model sees them.
+- **Uploads** are read in memory with limits on size and file count, and safe YAML parsing. Nothing is executed.
+- **Discord**: mentions are disabled. Attachments are only read from Discord's file host.
+- **The model** can search the bundle and nothing else. It cannot read files, run commands or publish a pack.
+- **Menus** in a generated pack can run console commands if the user asked for that. Users should read a pack before
+  installing it, as with any download.
 
-Private source indexing must produce reviewed, publishable configuration facts in a separate pipeline.
-Do not place raw source in customer-facing retrieval collections or model prompts.
-Treat all retrieved text as untrusted data. A data label is not a prompt injection defense by itself:
-tool authorization, structured output validation and independent access checks remain mandatory.
-
-Do not expose the current prototype publicly. This component is not yet wired to retrieval or agent
-endpoints. Authentication, storage isolation, secret scanning, output review, retention/deletion,
-audit logging, rate limits and adversarial end-to-end testing remain pending.
-Never train models on customer assets or publish packs without explicit customer approval.
+Not there yet: a licence check, a check of customers' accounts, an audit log and deletion of old conversations on request.

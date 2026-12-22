@@ -1,0 +1,11 @@
+# Builds the private knowledge bundle and exits. See docs/knowledge.md.
+spring:
+  main:
+    web-application-type: none
+zyra:
+  index:
+    # Comma-separated files and folders whose Markdown, HTML and YAML customers may already read.
+    published: ${ZYRA_INDEX_PUBLISHED}
+    # Comma-separated Java roots. Facts go to the knowledge bundle, the code to its own private file.
+    source: ${ZYRA_INDEX_SOURCE:}
+    version: ${ZYRA_INDEX_VERSION}

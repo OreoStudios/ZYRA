@@ -1,0 +1,84 @@
+# The /ask command: acknowledge it on Discord, then hand it to ZYRA, which fills in the reply.
+import "@owcord/native/NativeTransport.ow"
+import "@owsystem/native-system/Extra.ow"
+
+# Creating a command that already exists replaces only that command.
+fn ask_command() -> string:
+  set question: "{\"type\":3,\"name\":\"question\",\"description\":\"Your question, or the pack you want\",\"required\":true,\"max_length\":4000}"
+  set log: "{\"type\":11,\"name\":\"log\",\"description\":\"A server log, for example logs/latest.log\"}"
+  return: "{\"type\":1,\"name\":\"ask\",\"description\":\"Ask ZYRA about CustomiZer, or let it build a pack\",\"options\":[" + question + "," + log + "]}"
+
+# guild "" registers the command everywhere the bot is installed.
+fn ask_register(token string, application string, guild string) -> int:
+  set path: "applications/" + application + "/commands"
+  if: guild != ""
+    set path: "applications/" + application + "/guilds/" + guild + "/commands"
+  set response: native_rest_request("POST", path, token, ask_command())
+  if: response == native_null()
+    return: 0-1
+  set status: native_rest_status(response)
+  call: native_rest_close(response)
+  return: status
+
+# The value of one option, "" when the user left it out.
+fn ask_option(data ptr, wanted string) -> string:
+  set options: ow_sys_json_get(data, "options")
+  set count: ow_sys_json_size(options)
+  set i: 0
+  while: i < count
+    set option: ow_sys_json_at(options, i)
+    if: system_json_string(option, "name") == wanted
+      return: system_json_string(option, "value")
+    set i: i + 1
+  return: ""
+
+# In a server the user is inside "member", in private messages it is directly on the interaction.
+fn ask_user(event ptr) -> string:
+  set user: ow_sys_json_get(event, "user")
+  if: user == native_null()
+    set user: ow_sys_json_get(ow_sys_json_get(event, "member"), "user")
+  return: system_json_string(user, "id")
+
+fn ask_body(event ptr) -> string:
+  set data: ow_sys_json_get(event, "data")
+  set body: "{\"application\":" + system_json_quote(system_json_string(event, "application_id"))
+  set body: body + ",\"token\":" + system_json_quote(system_json_string(event, "token"))
+  set body: body + ",\"channel\":" + system_json_quote(system_json_string(event, "channel_id"))
+  set body: body + ",\"question\":" + system_json_quote(ask_option(data, "question"))
+  set log: ask_option(data, "log")
+  if: log != ""
+    set files: ow_sys_json_get(ow_sys_json_get(data, "resolved"), "attachments")
+    set body: body + ",\"attachment\":" + system_json_quote(system_json_string(ow_sys_json_get(files, log), "url"))
+  return: body + "}"
+
+fn ask_problem(status int) -> string:
+  if: status == 429
+    return: "You have reached the hourly limit, please try again later."
+  return: "ZYRA is not available right now, please try again later."
+
+fn ask_status(response ptr) -> int:
+  if: response == native_null()
+    return: 0-1
+  set status: ow_sys_http_status(response)
+  call: ow_sys_http_close(response)
+  return: status
+
+# event: the "d" object of INTERACTION_CREATE. Returns ZYRA's HTTP status, 0 when it was not an /ask.
+fn ask_handle(event ptr, zyra string, key string) -> int:
+  if: system_json_int(event, "type") != 2
+    return: 0
+  if: system_json_string(ow_sys_json_get(event, "data"), "name") != "ask"
+    return: 0
+  set discord: "https://discord.com/api/v10/"
+  set token: system_json_string(event, "token")
+  # Type 5 shows "ZYRA is thinking...". Discord allows 3 seconds for it and 15 minutes for the answer.
+  set status: ask_status(ow_sys_http("POST", discord + "interactions/" + system_json_string(event, "id") + "/" + token + "/callback", "", "{\"type\":5}"))
+  if: status < 200
+    return: status
+  if: status >= 300
+    return: status
+  set status: ask_status(ow_sys_http("POST", zyra + "/api/v1/discord/ask", "Zyra " + key + " " + ask_user(event), ask_body(event)))
+  if: status != 202
+    set path: "webhooks/" + system_json_string(event, "application_id") + "/" + token + "/messages/@original"
+    call: ask_status(ow_sys_http("PATCH", discord + path, "", "{\"content\":" + system_json_quote(ask_problem(status)) + "}"))
+  return: status

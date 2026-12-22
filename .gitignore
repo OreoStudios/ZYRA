@@ -7,3 +7,4 @@ target/
 workspaces/
 private-source/
 customer-assets/
+data/
