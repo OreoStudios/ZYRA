@@ -1,6 +1,7 @@
 # A Discord Gateway session that stays open so the bot shows online, on OWCord's native helpers:
 # HELLO -> IDENTIFY (or RESUME) -> heartbeats at Discord's interval, acknowledgements, reconnects.
-# No intents: slash commands arrive without any, so the bot never sees other messages.
+# Without a support channel it asks for no intents, so the bot never sees messages.
+# GUILD_MESSAGES (512) + MESSAGE_CONTENT (32768) are needed to read the channel.
 import "@owcord/native/NativeGateway.ow"
 
 # Next complete text message, without blocking longer than wait ms when nothing arrives.
@@ -37,8 +38,11 @@ fn ws_next(socket ptr, wait int) -> string:
   return: ""
 
 # IDENTIFY with a presence: "Listening to /ask".
-fn gateway_identify(token string) -> string:
-  return: "{\"op\":2,\"d\":{\"token\":" + system_json_quote(token) + ",\"intents\":0,\"properties\":{\"os\":\"linux\",\"browser\":\"OWCord\",\"device\":\"OWCord\"},\"presence\":{\"since\":null,\"activities\":[{\"name\":\"/ask\",\"type\":2}],\"status\":\"online\",\"afk\":false}}}"
+fn gateway_identify(token string, channel string) -> string:
+  set intents: "0"
+  if: channel != ""
+    set intents: "33280"
+  return: "{\"op\":2,\"d\":{\"token\":" + system_json_quote(token) + ",\"intents\":" + intents + ",\"properties\":{\"os\":\"linux\",\"browser\":\"OWCord\",\"device\":\"OWCord\"},\"presence\":{\"since\":null,\"activities\":[{\"name\":\"/ask\",\"type\":2}],\"status\":\"online\",\"afk\":false}}}"
 
 # resume: the resume_gateway_url from READY, or "" for the default gateway.
 fn gateway_open(resume string) -> ptr:
@@ -47,14 +51,14 @@ fn gateway_open(resume string) -> ptr:
   return: ow_sys_ws_open(resume + "/?v=10&encoding=json")
 
 # Reads HELLO and sends RESUME (session given) or IDENTIFY. Returns the heartbeat interval, 0 on failure.
-fn gateway_start(socket ptr, token string, session string, seq int) -> int:
+fn gateway_start(socket ptr, token string, channel string, session string, seq int) -> int:
   set hello: ws_next(socket, 10000)
   if: hello == "#DEAD"
     return: 0
   set interval: native_gateway_interval(hello)
   if: interval == 0
     return: 0
-  set payload: gateway_identify(token)
+  set payload: gateway_identify(token, channel)
   if: session != ""
     set payload: native_gateway_resume(token, session, seq)
   if: native_gateway_send(socket, payload) != 0

@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.web.client.*;
 
-/** Writes answers into deferred Discord replies and reads the log files users attach. */
+/** Writes answers into deferred Discord replies or a channel, and reads the log files users attach. */
 @Component
 @Profile("ai")
 class DiscordReplies {
@@ -35,14 +35,29 @@ class DiscordReplies {
         this.files = files;
     }
 
-    void send(String application, String token, String text, String fileName, byte[] file) {
-        String hook = api + "/webhooks/" + application + "/" + token;
+    /** Where an answer goes. replyTo and bot are null for a slash command, whose address already carries its token. */
+    record Target(String path, String replyTo, String bot) {
+        static Target interaction(String application, String token) {
+            return new Target("/webhooks/" + application + "/" + token, null, null);
+        }
+
+        static Target message(String channel, String message, String bot) {
+            return new Target("/channels/" + channel, message, bot);
+        }
+    }
+
+    void send(Target target, String text, String fileName, byte[] file) {
+        String address = api + target.path();
+        boolean chat = target.replyTo() != null;
         var parts = split(text);
         for (int i = 0; i < parts.size(); i++) {
             // Mentions stay off: neither a user nor the model may ping a server through the bot.
-            var content = Map.of("content", parts.get(i), "allowed_mentions", Map.of("parse", List.of()));
+            Map<String, Object> content = new HashMap<>(Map.of("content", parts.get(i), "allowed_mentions", Map.of("parse", List.of(), "replied_user", chat)));
+            if (chat && i == 0) content.put("message_reference", Map.of("message_id", target.replyTo(), "fail_if_not_exists", false));
             boolean last = i == parts.size() - 1;
-            var request = client.method(i == 0 ? HttpMethod.PATCH : HttpMethod.POST).uri(URI.create(i == 0 ? hook + "/messages/@original" : hook));
+            var request = client.method(i == 0 && !chat ? HttpMethod.PATCH : HttpMethod.POST)
+                    .uri(URI.create(chat ? address + "/messages" : i == 0 ? address + "/messages/@original" : address));
+            if (chat) request.header(HttpHeaders.AUTHORIZATION, "Bot " + target.bot());
             if (last && file != null) {
                 var form = new LinkedMultiValueMap<String, Object>();
                 form.add("payload_json", new HttpEntity<>(content, json()));
@@ -55,6 +70,11 @@ class DiscordReplies {
             } else request.contentType(MediaType.APPLICATION_JSON).body(content);
             request.retrieve().toBodilessEntity();
         }
+    }
+
+    /** Shows "ZYRA is typing" for ten seconds. */
+    void typing(Target target) {
+        client.post().uri(URI.create(api + target.path() + "/typing")).header(HttpHeaders.AUTHORIZATION, "Bot " + target.bot()).retrieve().toBodilessEntity();
     }
 
     private static HttpHeaders json() {

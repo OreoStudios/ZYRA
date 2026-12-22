@@ -49,6 +49,8 @@ services:
     environment:
       DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN:-}
       DISCORD_GUILD_ID: ${DISCORD_GUILD_ID:-}
+      # Optional: answers normal messages in this one channel.
+      DISCORD_CHANNEL_ID: ${DISCORD_CHANNEL_ID:-}
       # OWLang's HTTP client only accepts https, so this is ZYRA's public address.
       ZYRA_URL: ${ZYRA_URL:-}
       ZYRA_KEY: ${ZYRA_DISCORD_KEY:-}

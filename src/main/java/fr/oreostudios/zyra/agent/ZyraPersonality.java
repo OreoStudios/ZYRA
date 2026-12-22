@@ -29,6 +29,9 @@ final class ZyraPersonality {
             menus, creatures, companions, backpacks, crops, resource packs, Bedrock). Do not answer the message,
             describe it as JSON:
             - language: the language the MESSAGE is written in. Commands, file names and log lines do not count.
+            - support: true if the MESSAGE asks a question, reports a problem or orders something that a CustomiZer support could
+              handle, also when it continues the PREVIOUS MESSAGE. False for greetings, thanks, jokes, small talk,
+              announcements and messages meant for another person.
             - build: true only if the user orders you to make content for them or to change what you just made.
               Questions such as "how do I create a sword?" are false, and so are requests to write, show or translate code.
             - question: the MESSAGE as one short, complete ENGLISH question. Keep keys, numbers and log text exactly.

@@ -77,6 +77,19 @@ class AgentServiceTest {
         assertTrue(prompts.get(3).contains("The limit is 3.") && !prompts.get(3).contains("secretField") && !prompts.get(3).contains("NOT_IN_DOCS"));
     }
 
+    @Test void answersAChatMessageOnlyWhenItNeedsSupport() throws Exception {
+        var accepted = new java.util.concurrent.atomic.AtomicInteger();
+        String plan = "{\"support\":%s,\"build\":false,\"language\":\"English\",\"keywords\":[\"seat\"]}";
+        model.add(plan.formatted(false));
+        assertTrue(service.chat(owner, null, "thanks!", accepted::incrementAndGet).isEmpty());
+        assertEquals(0, accepted.get());
+        model.addAll(List.of(plan.formatted(true), "0 to 3"));
+        assertEquals("0 to 3", service.chat(owner, null, "seat height?", accepted::incrementAndGet).orElseThrow().message());
+        model.addAll(List.of("FAIL", "fine"));
+        assertTrue(service.chat(owner, null, "seats?", accepted::incrementAndGet).isPresent());
+        assertEquals(2, accepted.get());
+    }
+
     @Test void answersEvenWithoutAPlan() throws Exception {
         assertEquals("fine", ask(owner, null, "seats?", "FAIL", "fine").message());
         verify(knowledge).search("seats?", List.of("seats?"), 6);

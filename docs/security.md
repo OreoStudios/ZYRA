@@ -11,7 +11,8 @@
 - **Users** only reach their own conversations and packs. The same id from two applications is two users.
 - **Logs** are reduced to warnings and errors. IP addresses and credentials are masked before the model sees them.
 - **Uploads** are read in memory with limits on size and file count, and safe YAML parsing. Nothing is executed.
-- **Discord**: mentions are disabled. Attachments are only read from Discord's file host.
+- **Discord**: mentions are disabled. Attachments are only read from Discord's file host. For the
+  support channel the bot sends its token with each message. It is used for that reply only, never stored or logged.
 - **The model** can search the bundle and nothing else. It cannot read files, run commands or publish a pack.
 - **Menus** in a generated pack can run console commands if the user asked for that. Users should read a pack before
   installing it, as with any download.
