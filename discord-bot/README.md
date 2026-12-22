@@ -14,7 +14,8 @@ writes the answer into that reply, with the pack attached if it built one. Each 
 ## Support channel
 
 With `DISCORD_CHANNEL_ID` set, people just write in that channel. ZYRA replies to questions, problems and pack requests, and
-stays silent for small talk, for bots, and when someone replies to another person. Every message in the channel is sent to
+stays silent for small talk, for bots, and when someone replies to another person. Requests that have nothing to do with
+CustomiZer get one fixed sentence. Every message in the channel is sent to
 ZYRA and its model, also the ones it does not answer, so tell your users. Each one counts towards the hourly limit.
 
 - Turn on **Message Content Intent** under Bot in the developer portal, otherwise Discord closes the connection.
