@@ -1,5 +1,6 @@
 package fr.oreostudios.zyra.generation;
 
+import fr.oreostudios.zyra.assets.UploadedModel;
 import fr.oreostudios.zyra.generation.PackSpec.*;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -22,10 +23,10 @@ class PackBuilderTest {
             new Item("frost_boots", Type.armor, "Boots", null, "#66ccff", null, Slot.feet, "frost", 2d, null, null),
             new Item("ice_crown", Type.wearable, "Crown", null, "#ffffff", null, Slot.hat, null, null, null, null)),
             List.of(new Creature("frost_dragon", "<aqua>Dragon", Preset.companion, "WOLF", "#66ccff", 60d, 8d, List.of(
-                    new Skill("bite", Trigger.attack, Action.damage, 4d, 3d), new Skill("mend", Trigger.damaged, Action.heal, 5d, 10d),
-                    new Skill("burn", Trigger.attack, Action.fire, 3d, 8d), new Skill("storm", Trigger.timer, Action.lightning, null, 20d),
-                    new Skill("shove", Trigger.attack, Action.knockback, 1.5, 6d), new Skill("grab", Trigger.target, Action.pull, 1d, 9d),
-                    new Skill("pounce", Trigger.target, Action.leap, 1.2, 7d)))),
+                    new Skill("bite", Trigger.attack, Action.damage, 4d, 3d, null, null), new Skill("mend", Trigger.damaged, Action.heal, 5d, 10d, null, null),
+                    new Skill("burn", Trigger.attack, Action.fire, 3d, 8d, null, null), new Skill("storm", Trigger.timer, Action.lightning, null, 20d, null, null),
+                    new Skill("shove", Trigger.attack, Action.knockback, 1.5, 6d, null, null), new Skill("grab", Trigger.target, Action.pull, 1d, 9d, null, null),
+                    new Skill("pounce", Trigger.target, Action.leap, 1.2, 7d, null, null)), null, null, null)),
             List.of(new Backpack("travel", "Travel", "satchel", 4)),
             List.of(new Menu("frost_menu", "Frost", 1, "/frost", List.of(
                     new Button(0, "frost_sword", "Sword", List.of("Cold"), List.of(new Click(Effect.message, "<aqua>Brr"), new Click(Effect.open_menu, "Frost Menu"), new Click(Effect.player_command, "/spawn"))),
@@ -84,7 +85,7 @@ class PackBuilderTest {
         assertProblem("defined twice", builder.build(new PackSpec("a", "A", null, List.of(twice, twice), null, null, null)).problems());
         var stick = new Item("x", Type.item, "X", "STICK", null, 5d, null, null, null, null, null);
         assertProblem("only on swords", builder.build(new PackSpec("a", "A", null, List.of(stick), null, null, null)).problems());
-        var mob = new Creature("m", "M", Preset.hostile, "UNICORN", null, null, null, List.of(new Skill("s", Trigger.attack, Action.damage, -1d, 1d)));
+        var mob = new Creature("m", "M", Preset.hostile, "UNICORN", null, null, null, List.of(new Skill("s", Trigger.attack, Action.damage, -1d, 1d, null, null)), null, null, null);
         var problems = builder.build(new PackSpec("a", "A", null, null, List.of(mob), null, null)).problems();
         for (String expected : List.of("amount must be 0 to 1000", "UNICORN is not a Minecraft mob")) assertProblem(expected, problems);
         var menu = new Menu("m", "M", 1, null, List.of(new Button(9, "STONE", "A", null, List.of())));
@@ -105,5 +106,62 @@ class PackBuilderTest {
                 "menus/m.yml", "id: m\ntype: menu\ntitle: M\nrows: 1\nbuttons: {a: {slot: 0, item: STONE, name: A, click: [explode]}}"))));
         // Historical packs are laid out differently and must not raise false alarms.
         assertEquals(List.of(), linter.check(zip(Map.of("pack.yml", "schema-version: 1\nid: old\ncompatibility: {legacy-order: true}", "items/a.yml", "whatever: 1"))));
+    }
+
+    /** A walking creature as Blockbench saves it. */
+    static UploadedModel model(String version, String... clips) throws IOException {
+        String animations = String.join(",", Arrays.stream(clips).map(c -> "{\"name\":\"" + c + "\",\"length\":1,\"loop\":\"once\"}").toList());
+        return UploadedModel.read("My Dragon!.bbmodel", ("{\"meta\":{\"format_version\":\"" + version + "\"},\"elements\":[{\"uuid\":\"a\",\"from\":[0,0,0],\"to\":[8,39,8]}],"
+                + "\"animations\":[" + animations + "]}").getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String entry(byte[] zip, String name) throws IOException {
+        try (var in = new ZipInputStream(new ByteArrayInputStream(zip))) {
+            for (ZipEntry entry; (entry = in.getNextEntry()) != null; ) if (entry.getName().equals(name)) return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        return null;
+    }
+
+    @Test @SuppressWarnings("unchecked") void animatesAnUploadedModel() throws Exception {
+        var model = model("5.0", "animation.dragon.idle", "sprint_start", "Dragon_Walk", "die", "fire_breath", "roar");
+        assertEquals("my_dragon.bbmodel", model.file());
+        assertEquals(Map.of(UploadedModel.Event.idle, "animation.dragon.idle", UploadedModel.Event.walk, "Dragon_Walk", UploadedModel.Event.death, "die"), model.detected());
+        var breath = new Skill("breath", Trigger.timer, Action.fire, 3d, 8d, null, "fire_breath");
+        var heal = new Skill("calm", Trigger.damaged, Action.potion, 5d, 8d, Potion.regeneration, null);
+        var dragon = new Creature("dragon", "Dragon", Preset.boss, "RAVAGER", null, 200d, 9d, List.of(breath, heal), "my_dragon.bbmodel", 2d,
+                List.of(new Playback(UploadedModel.Event.spawn, "roar")));
+        var result = builder.build(new PackSpec("d", "D", null, null, List.of(dragon), null, null), List.of(model));
+        assertEquals(List.of(), result.problems());
+        assertEquals(List.of(), result.placeholders());
+        assertEquals(new String(model.content()), entry(result.zip(), "d/models/d_my_dragon.bbmodel"));
+        assertTrue(entry(result.zip(), "d/models/d_my_dragon.bbmodel.properties").contains("animation-axes=blockbench"));
+        Map<String, Object> yaml = new org.yaml.snakeyaml.Yaml().load(entry(result.zip(), "d/entities/dragon.yml"));
+        assertEquals("HUSK", yaml.get("base-entity"));
+        var advanced = (Map<String, Object>) yaml.get("advanced");
+        assertEquals(Map.of("ON_STOP", "idle", "ON_MOVE", "walk", "ON_DEATH", "death", "ON_SPAWN", "spawn"), advanced.get("triggers"));
+        assertEquals(Map.of("hitbox-scale", 2.5), advanced.get("attributes"));
+        var animations = (Map<String, Map<String, Object>>) advanced.get("animations");
+        assertEquals(Map.of("name", "Dragon_Walk", "loop", true), animations.get("walk"));
+        assertEquals(false, animations.get("death").get("loop"));
+        var skills = (Map<String, Map<String, Object>>) yaml.get("skills");
+        assertEquals(List.of(Map.of("type", "animation", "state", "skill_breath", "target", "self"), Map.of("type", "fire", "ticks", 60, "delay", 10)), skills.get("breath").get("actions"));
+        assertEquals("self", skills.get("calm").get("target"));
+
+        assertNull(entry(builder.build(new PackSpec("d", "D", null, null, List.of(dragon), null, null), List.of(model("4.10", "fire_breath", "roar"))).zip(), "d/models/d_my_dragon.bbmodel.properties"));
+        assertProblem("no animation fire_breath, its animations are roar", builder.build(new PackSpec("d", "D", null, null, List.of(dragon), null, null), List.of(model("5.0", "roar"))).problems());
+        var plain = new Creature("my_dragon", "Dragon", Preset.boss, null, null, 200d, 9d, null, "my_dragon.bbmodel", null, null);
+        assertProblem("such as my_dragon_boss", builder.build(new PackSpec("d", "D", null, null, List.of(plain), null, null), List.of(model)).problems());
+        assertProblem("there is no uploaded model", builder.build(new PackSpec("d", "D", null, null, List.of(dragon), null, null)).problems());
+    }
+
+    @Test void keepsUploadedModelsApartAndExplainsBrokenOnes(@org.junit.jupiter.api.io.TempDir Path folder) throws Exception {
+        var store = new ModelStore(folder);
+        UUID owner = UUID.randomUUID(), id = store.save(owner, model("5.0", "idle"));
+        assertEquals("idle", store.load(owner, id, "x.bbmodel").orElseThrow().clips().getFirst().name());
+        assertTrue(store.load(UUID.randomUUID(), id, "x.bbmodel").isEmpty());
+        for (int i = 0; i < 10; i++) store.save(owner, model("5.0"));
+        try (var files = Files.list(folder.resolve(owner.toString()))) { assertEquals(10, files.count()); }
+        assertTrue(assertThrows(IOException.class, () -> UploadedModel.read("a.bbmodel", "nope".getBytes())).getMessage().contains("save it again in Blockbench"));
+        assertTrue(assertThrows(IOException.class, () -> UploadedModel.read("a.bbmodel", "{\"meta\":{}}".getBytes())).getMessage().contains("empty"));
     }
 }

@@ -1,6 +1,7 @@
 package fr.oreostudios.zyra.agent;
 
-import fr.oreostudios.zyra.generation.PackStore;
+import fr.oreostudios.zyra.generation.*;
+import fr.oreostudios.zyra.assets.UploadedModel;
 import fr.oreostudios.zyra.knowledge.*;
 import java.nio.file.Path;
 import java.util.*;
@@ -17,6 +18,8 @@ import static org.mockito.Mockito.*;
 class AgentServiceTest {
     private static final String ASK = "{\"build\":false,\"language\":\"French\",\"keywords\":[\"seat\",\"height\"]}";
     private static final String BUILD = "{\"build\":true,\"language\":\"English\",\"keywords\":[\"sword\"]}";
+
+    private static final String READY = "{\"ready\":true,\"brief\":\"\",\"message\":\"\"}";
 
     @TempDir Path data;
     private final KnowledgeBase knowledge = mock(KnowledgeBase.class);
@@ -43,7 +46,7 @@ class AgentServiceTest {
                 return new ChatResponse(List.of(new Generation(new AssistantMessage(answer))));
             }
         };
-        service = new AgentService(ChatClient.builder(chat), new OllamaProvider(false), knowledge, packs, 1);
+        service = new AgentService(ChatClient.builder(chat), new OllamaProvider(false), knowledge, packs, new ModelStore(data), 1);
     }
 
     private AgentService.Reply ask(UUID who, UUID conversation, String question, String... answers) throws Exception {
@@ -81,12 +84,12 @@ class AgentServiceTest {
         var accepted = new java.util.concurrent.atomic.AtomicInteger();
         String plan = "{\"topic\":\"%s\",\"build\":false,\"language\":\"English\",\"keywords\":[\"seat\"]}";
         model.add(plan.formatted("chat"));
-        assertTrue(service.chat(owner, null, "thanks!", accepted::incrementAndGet).isEmpty());
+        assertTrue(service.chat(owner, null, new AgentService.Incoming("thanks!"), accepted::incrementAndGet).isEmpty());
         assertEquals(0, accepted.get());
         model.addAll(List.of(plan.formatted("customizer"), "0 to 3"));
-        assertEquals("0 to 3", service.chat(owner, null, "seat height?", accepted::incrementAndGet).orElseThrow().message());
+        assertEquals("0 to 3", service.chat(owner, null, new AgentService.Incoming("seat height?"), accepted::incrementAndGet).orElseThrow().message());
         model.addAll(List.of("FAIL", "fine"));
-        assertTrue(service.chat(owner, null, "seats?", accepted::incrementAndGet).isPresent());
+        assertTrue(service.chat(owner, null, new AgentService.Incoming("seats?"), accepted::incrementAndGet).isPresent());
         assertEquals(2, accepted.get());
     }
 
@@ -104,8 +107,8 @@ class AgentServiceTest {
         assertFalse(prompts.getFirst().contains("1000"));
 
         model.add(plan.formatted("unrelated", "English"));
-        assertEquals(AgentService.ONLY_CUSTOMIZER_ENGLISH, service.chat(owner, null, "count until 1000", () -> {}).orElseThrow().message());
-        assertTrue(model.isEmpty());
+        assertEquals(AgentService.ONLY_CUSTOMIZER_ENGLISH, service.chat(owner, null, new AgentService.Incoming("count until 1000"), () -> {}).orElseThrow().message());
+        assertTrue(this.model.isEmpty());
     }
 
     @Test void answersEvenWithoutAPlan() throws Exception {
@@ -129,20 +132,20 @@ class AgentServiceTest {
     }
 
     @Test void buildsCorrectsAndChangesAPack() throws Exception {
-        var first = ask(owner, null, "make a fire sword", BUILD, spec("FIRE_SWORD", 9), spec("IRON_SWORD", 9), "Done!");
-        assertTrue(prompts.get(2).contains("FIRE_SWORD is not a Minecraft item material"), prompts.get(2));
+        var first = ask(owner, null, "make a fire sword", BUILD, READY, spec("FIRE_SWORD", 9), spec("IRON_SWORD", 9), "Done!");
+        assertTrue(prompts.get(3).contains("FIRE_SWORD is not a Minecraft item material"), prompts.get(3));
         assertTrue(prompts.getLast().contains("damage 9") && prompts.getLast().contains("textures/blade.png"), prompts.getLast());
         assertEquals("fire", first.pack().name());
         assertTrue(packs.zip(owner, first.pack().id()).isPresent());
         assertTrue(packs.zip(UUID.randomUUID(), first.pack().id()).isEmpty());
 
         var second = ask(owner, first.conversationId(), "stronger", BUILD, spec("IRON_SWORD", 20), "Done!");
-        assertTrue(prompts.get(5).contains("CURRENT PACK") && prompts.get(5).contains("IRON_SWORD"), prompts.get(5));
+        assertTrue(prompts.get(6).contains("CURRENT PACK") && prompts.get(6).contains("IRON_SWORD"), prompts.get(6));
         assertTrue(packs.spec(owner, second.pack().id()).orElseThrow().contains("20"));
     }
 
     @Test void neverClaimsAPackThatFailed() throws Exception {
-        var reply = ask(owner, null, "make a sword", BUILD, "nonsense", spec("NOPE", 1), spec("NOPE", 1), "Sorry");
+        var reply = ask(owner, null, "make a sword", BUILD, READY, "nonsense", spec("NOPE", 1), spec("NOPE", 1), "Sorry");
         assertNull(reply.pack());
         assertTrue(prompts.getLast().contains("No pack was created"));
     }
@@ -159,5 +162,51 @@ class AgentServiceTest {
         for (int i = 0; i < 4; i++) assertTrue(tools.searchKnowledge("x").contains("Seats"));
         for (int i = 0; i < 4; i++) assertTrue(tools.searchKnowledge("x").contains("limit"));
         assertThrows(AgentTools.RunawayException.class, () -> tools.searchKnowledge("x"));
+    }
+
+    @Test void asksAboutAnUploadedModelUntilItKnowsEnough() throws Exception {
+        var model = UploadedModel.read("Dragon.bbmodel", ("{\"meta\":{\"format_version\":\"5.0\"},\"elements\":[{\"from\":[0,0,0],\"to\":[1,16,1]}],"
+                + "\"animations\":[{\"name\":\"idle\",\"length\":1},{\"name\":\"roar\",\"length\":1}]}").getBytes());
+        UUID conversation = UUID.randomUUID();
+        model("{\"topic\":\"chat\",\"build\":false,\"language\":\"English\",\"keywords\":[\"model\"]}", "{\"ready\":false,\"brief\":\"\",\"message\":\"Boss or pet?\"}");
+        var question = service.chat(owner, conversation, new AgentService.Incoming("this one", List.of(model), false, null), () -> {}).orElseThrow();
+        assertEquals("Boss or pet?", question.message());
+        assertNull(question.pack());
+        assertTrue(prompts.getLast().contains("dragon.bbmodel: 1.0 blocks tall") && prompts.getLast().contains("idle, roar"));
+
+        // An answer to the question counts, whatever the planner makes of a single word.
+        prompts.clear();
+        String creature = "{\"id\":\"d\",\"name\":\"D\",\"creatures\":[{\"id\":\"dragon_boss\",\"name\":\"Dragon\",\"preset\":\"boss\",%s\"health\":100}]}";
+        model("{\"topic\":\"chat\",\"build\":false,\"language\":\"English\",\"keywords\":[\"boss\"]}", "{\"ready\":true,\"brief\":\"A boss with 100 health\",\"message\":\"\"}",
+                creature.formatted(""), creature.formatted("\"model\":\"dragon.bbmodel\","), "Done!");
+        var reply = service.chat(owner, conversation, new AgentService.Incoming("boss", List.of(), true, "Boss or pet?"), () -> {}).orElseThrow();
+        assertEquals("d", reply.pack().name());
+        assertTrue(prompts.getFirst().contains("ZYRA ASKED\nBoss or pet?"));
+        assertTrue(prompts.get(2).contains("A boss with 100 health"));
+        assertTrue(prompts.get(3).contains("no creature uses the uploaded model"));
+        assertTrue(prompts.getLast().contains("idle = idle"));
+        assertTrue(this.model.isEmpty());
+
+        // The finished pack can be changed without another interview, and the model is still there.
+        var changed = ask(owner, conversation, "bigger", BUILD, creature.formatted("\"scale\":2,\"model\":\"dragon.bbmodel\","), "Bigger!");
+        assertNotEquals(reply.pack().id(), changed.pack().id());
+    }
+
+    @Test void stopsAskingAfterThreeRounds() throws Exception {
+        String more = "{\"ready\":false,\"brief\":\"\",\"message\":\"And?\"}";
+        UUID conversation = UUID.randomUUID();
+        for (int i = 0; i < 3; i++) assertEquals("And?", ask(owner, conversation, "a pack", BUILD, more).message());
+        assertNotNull(ask(owner, conversation, "a pack", BUILD, more, spec("IRON_SWORD", 9), "Done!").pack());
+        assertTrue(prompts.stream().anyMatch(p -> p.contains("asked often enough")));
+    }
+
+    @Test void goesOnFromARepliedMessageAfterARestart() throws Exception {
+        model(ASK, "0 to 3");
+        service.chat(owner, null, new AgentService.Incoming("and the maximum?", List.of(), true, "The seat height is 0.5"), () -> {});
+        assertTrue(prompts.getFirst().contains("The seat height is 0.5"));
+    }
+
+    private void model(String... answers) {
+        model.addAll(List.of(answers));
     }
 }

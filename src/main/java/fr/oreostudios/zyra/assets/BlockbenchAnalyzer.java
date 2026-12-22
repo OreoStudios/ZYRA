@@ -17,7 +17,8 @@ public final class BlockbenchAnalyzer {
     public record Texture(String name, String uuid, String id) {}
     public record Group(String name, String uuid, String parentUuid) {}
     public record Geometry(String name, String uuid, String type) {}
-    public record Model(String name, String format, int width, int height,
+    /** @param height of the shape in blocks */
+    public record Model(String name, String format, String formatVersion, double height, int width, int textureHeight,
                         List<Group> groups, List<Geometry> geometry,
                         List<Animation> animations, List<Texture> textures) {}
 
@@ -30,8 +31,20 @@ public final class BlockbenchAnalyzer {
         List<Group> groups = new ArrayList<>();
         collectGroups(root.path("outliner"), "", groups);
         List<Geometry> geometry = new ArrayList<>();
-        for (JsonNode node : entries(root.path("elements")))
+        double low = 0, high = 0;
+        for (JsonNode node : entries(root.path("elements"))) {
+            for (String corner : List.of("from", "to")) {
+                double y = node.path(corner).path(1).asDouble(0);
+                low = Math.min(low, y);
+                high = Math.max(high, y);
+            }
+            for (JsonNode vertex : node.path("vertices")) {
+                double y = node.path("origin").path(1).asDouble(0) + vertex.path(1).asDouble(0);
+                low = Math.min(low, y);
+                high = Math.max(high, y);
+            }
             geometry.add(new Geometry(text(node,"name"), text(node,"uuid"), text(node,"type")));
+        }
         List<Animation> animations = new ArrayList<>();
         for (JsonNode node : entries(root.path("animations"))) {
             double length = node.path("length").asDouble(0);
@@ -41,7 +54,8 @@ public final class BlockbenchAnalyzer {
         List<Texture> textures = new ArrayList<>();
         for (JsonNode node : entries(root.path("textures")))
             textures.add(new Texture(text(node,"name"), text(node,"uuid"), text(node,"id")));
-        return new Model(text(root,"name"), text(root.path("meta"),"model_format"),
+        return new Model(text(root,"name"), text(root.path("meta"),"model_format"), text(root.path("meta"),"format_version"),
+                Double.isFinite(high - low) ? (high - low) / 16 : 0,
                 root.path("resolution").path("width").asInt(),
                 root.path("resolution").path("height").asInt(),
                 List.copyOf(groups), List.copyOf(geometry), List.copyOf(animations), List.copyOf(textures));

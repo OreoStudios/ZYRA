@@ -18,6 +18,9 @@ stays silent for small talk, for bots, and when someone replies to another perso
 CustomiZer get one fixed sentence. Every message in the channel is sent to
 ZYRA and its model, also the ones it does not answer, so tell your users. Each one counts towards the hourly limit.
 
+People can attach a log or a Blockbench model (`.bbmodel`). ZYRA asks for missing details, and anybody can go on with a conversation
+by replying to one of its messages. After a restart it only knows the message that was replied to, so a model has to be sent again.
+
 - Turn on **Message Content Intent** under Bot in the developer portal, otherwise Discord closes the connection.
 - The bot needs View Channel, Send Messages, Attach Files and Read Message History there.
 - The bot passes its token to ZYRA with each message, because ZYRA writes the reply. ZYRA does not store or log it.

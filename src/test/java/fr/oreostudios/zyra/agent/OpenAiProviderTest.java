@@ -45,7 +45,7 @@ class OpenAiProviderTest {
         var provider = new OpenAiProvider("low");
         var model = provider.openAiChatModel(" test-key ", "some-model", "http://127.0.0.1:" + server.getAddress().getPort(),
                 RestClient.builder(), new RetryTemplate());
-        service = new AgentService(ChatClient.builder(model), provider, knowledge, new PackStore(data), 1);
+        service = new AgentService(ChatClient.builder(model), provider, knowledge, new PackStore(data), new fr.oreostudios.zyra.generation.ModelStore(data), 1);
     }
 
     @AfterEach void stop() {
@@ -70,13 +70,13 @@ class OpenAiProviderTest {
     }
 
     @Test void buildsAPackWhenUnusedFieldsAreNull() throws Exception {
-        answers.addAll(List.of("{\"language\":\"English\",\"build\":true,\"question\":\"Make a sword\",\"keywords\":[\"sword\"]}",
+        answers.addAll(List.of("{\"language\":\"English\",\"build\":true,\"question\":\"Make a sword\",\"keywords\":[\"sword\"]}", "{\"ready\":true,\"brief\":\"\",\"message\":\"\"}",
                 "{\"id\":\"fire\",\"name\":\"Fire\",\"description\":null,\"items\":[{\"id\":\"blade\",\"type\":\"item\",\"name\":\"Blade\",\"material\":\"IRON_SWORD\","
                         + "\"color\":\"#ff0000\",\"damage\":9,\"slot\":null,\"armorSet\":null,\"armor\":null,\"toughness\":null,\"sitHeight\":null}],"
                         + "\"creatures\":null,\"backpacks\":null,\"menus\":null}", "Done"));
         var reply = service.ask(UUID.randomUUID(), null, "make a sword");
         assertEquals("fire", reply.pack().name());
-        var schema = requests.get(1).at("/response_format/json_schema/schema");
+        var schema = requests.get(2).at("/response_format/json_schema/schema");
         assertStrict(schema);
         assertEquals("[\"array\",\"null\"]", schema.at("/properties/items/type").toString());
         assertTrue(schema.at("/properties/items/items/properties/slot/enum").toString().endsWith(",null]"), schema.toString());

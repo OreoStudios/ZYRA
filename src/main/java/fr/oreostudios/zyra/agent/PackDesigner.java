@@ -1,5 +1,6 @@
 package fr.oreostudios.zyra.agent;
 
+import fr.oreostudios.zyra.assets.UploadedModel;
 import fr.oreostudios.zyra.generation.*;
 import java.lang.reflect.*;
 import java.util.*;
@@ -54,17 +55,19 @@ final class PackDesigner {
         return result;
     }
 
-    Design design(List<Message> history, String request, String currentSpec) {
+    Design design(List<Message> history, String request, String currentSpec, List<UploadedModel> models) {
         List<Message> messages = new ArrayList<>(history);
-        messages.add(new UserMessage((currentSpec == null ? "" : "CURRENT PACK\n" + currentSpec + "\n\n") + "REQUEST\n" + request));
+        if (!models.isEmpty()) request = "MODELS\n" + String.join("\n", models.stream().map(UploadedModel::describe).toList()) + "\n\nREQUEST\n" + request;
+        messages.add(new UserMessage((currentSpec == null ? "" : "CURRENT PACK\n" + currentSpec + "\n\n") + (models.isEmpty() ? "REQUEST\n" : "") + request));
         List<String> problems = List.of();
         for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
             String answer = client.prompt().messages(messages).call().content();
             try {
                 PackSpec spec = converter.convert(answer == null ? "" : answer);
-                var result = builder.build(spec);
-                if (result.valid()) return new Design(spec, result, List.of());
-                problems = result.problems();
+                var result = builder.build(spec, models);
+                boolean used = models.isEmpty() || currentSpec != null || spec.creatures().stream().anyMatch(c -> c.model() != null);
+                if (result.valid() && used) return new Design(spec, result, List.of());
+                problems = used ? result.problems() : List.of("no creature uses the uploaded model " + models.getFirst().file());
             } catch (RuntimeException e) {
                 problems = List.of("the specification was not complete JSON");
             }
