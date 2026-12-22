@@ -1,5 +1,6 @@
 package fr.oreostudios.zyra.generation;
 
+import fr.oreostudios.zyra.assets.UploadedModel;
 import java.text.Normalizer;
 import java.util.*;
 import org.springframework.ai.tool.annotation.ToolParam;
@@ -30,7 +31,8 @@ public record PackSpec(
     public enum Slot { head, chest, legs, feet, hat, back, offhand }
     public enum Preset { companion, hostile, passive, boss, npc }
     public enum Trigger { attack, damaged, target, timer, spawn, interact, death }
-    public enum Action { damage, heal, fire, lightning, knockback, pull, leap }
+    public enum Action { damage, heal, fire, lightning, knockback, pull, leap, potion }
+    public enum Potion { poison, wither, slowness, weakness, blindness, regeneration, strength, speed, resistance }
 
     public record Item(
             @ToolParam(description = "Item id: a-z, 0-9 and _ only") String id,
@@ -58,19 +60,30 @@ public record PackSpec(
             @ToolParam(required = false, description = "Main colour as #rrggbb, used for the placeholder model") String color,
             @ToolParam(required = false, description = "Health points") Double health,
             @ToolParam(required = false, description = "Attack damage") Double damage,
-            @ToolParam(required = false, description = "Abilities") List<Skill> skills) {
+            @ToolParam(required = false, description = "Abilities") List<Skill> skills,
+            @ToolParam(required = false, description = "File name from MODELS when the creature uses an uploaded model, for example dragon.bbmodel") String model,
+            @ToolParam(required = false, description = "Size of the uploaded model, 1 is the size it was drawn in") Double scale,
+            @ToolParam(required = false, description = "Only to change which clip of the uploaded model an event uses. The usual ones are found by name") List<Playback> animations) {
         public Creature {
             id = cleanId(id);
             skills = copy(skills);
+            model = model == null || model.isBlank() ? null : model.strip();
+            animations = copy(animations);
         }
     }
+
+    public record Playback(
+            @ToolParam(description = "What happens") UploadedModel.Event event,
+            @ToolParam(description = "Exact clip name of the uploaded model") String clip) {}
 
     public record Skill(
             @ToolParam(description = "Skill id: a-z, 0-9 and _ only") String id,
             @ToolParam(description = "When it fires. damaged: when it is hurt, target: when it notices an enemy") Trigger trigger,
             @ToolParam(description = "What it does") Action action,
-            @ToolParam(required = false, description = "Damage or health points, seconds of fire, or strength of knockback, pull and leap") Double amount,
-            @ToolParam(required = false, description = "Cooldown in seconds") Double cooldownSeconds) {
+            @ToolParam(required = false, description = "Damage or health points, seconds of fire or potion, or strength of knockback, pull and leap") Double amount,
+            @ToolParam(required = false, description = "Cooldown in seconds") Double cooldownSeconds,
+            @ToolParam(required = false, description = "potion only: the effect") Potion potion,
+            @ToolParam(required = false, description = "Exact clip name of the uploaded model that shows this skill") String animation) {
         public Skill {
             id = cleanId(id);
         }

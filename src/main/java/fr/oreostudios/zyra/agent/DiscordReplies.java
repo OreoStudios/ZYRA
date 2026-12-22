@@ -1,5 +1,7 @@
 package fr.oreostudios.zyra.agent;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import fr.oreostudios.zyra.assets.UploadedModel;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -16,13 +18,15 @@ import org.springframework.web.client.*;
 @Component
 @Profile("ai")
 class DiscordReplies {
-    static final int MESSAGE = 1900, MAX_MESSAGES = 4, MAX_ATTACHMENT = 2_000_000;
+    static final int MESSAGE = 1900, MAX_MESSAGES = 4, MAX_ATTACHMENT = 2_000_000, MAX_MODEL = 10_000_000;
 
     static final class AttachmentException extends IOException {
         AttachmentException(String message) {
             super(message);
         }
     }
+
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     private final RestClient client;
     private final String api;
@@ -46,10 +50,12 @@ class DiscordReplies {
         }
     }
 
-    void send(Target target, String text, String fileName, byte[] file) {
+    /** @return ids of the messages Discord created, so that replies to them can be recognised */
+    List<String> send(Target target, String text, String fileName, byte[] file) {
         String address = api + target.path();
         boolean chat = target.replyTo() != null;
         var parts = split(text);
+        List<String> ids = new ArrayList<>();
         for (int i = 0; i < parts.size(); i++) {
             // Mentions stay off: neither a user nor the model may ping a server through the bot.
             Map<String, Object> content = new HashMap<>(Map.of("content", parts.get(i), "allowed_mentions", Map.of("parse", List.of(), "replied_user", chat)));
@@ -68,8 +74,15 @@ class DiscordReplies {
                 });
                 request.contentType(MediaType.MULTIPART_FORM_DATA).body(form);
             } else request.contentType(MediaType.APPLICATION_JSON).body(content);
-            request.retrieve().toBodilessEntity();
+            var sent = request.retrieve().body(byte[].class);
+            try {
+                String id = sent == null ? "" : JSON.readTree(sent).path("id").asText();
+                if (!id.isEmpty()) ids.add(id);
+            } catch (IOException e) {
+                // The answer arrived. Only a reply to it starts without its history.
+            }
         }
+        return ids;
     }
 
     /** Shows "ZYRA is typing" for ten seconds. */
@@ -83,17 +96,34 @@ class DiscordReplies {
         return headers;
     }
 
-    /** Only Discord's own file host is ever contacted, whatever address the request names. */
+    static boolean isModel(String url) {
+        return url != null && url.toLowerCase(Locale.ROOT).matches("[^?]+\\.bbmodel(\\?.*)?");
+    }
+
+    UploadedModel model(String name, String url) throws IOException {
+        byte[] content = download(url, MAX_MODEL);
+        try {
+            return UploadedModel.read(name, content);
+        } catch (IOException e) {
+            throw new AttachmentException(e.getMessage());
+        }
+    }
+
     String attachment(String url) throws IOException {
+        String text = new String(download(url, MAX_ATTACHMENT), StandardCharsets.UTF_8);
+        if (text.indexOf('\0') >= 0) throw new AttachmentException("I can only read text files, for example logs/latest.log.");
+        return text;
+    }
+
+    /** Only Discord's own file host is ever contacted, whatever address the request names. */
+    private byte[] download(String url, int limit) throws IOException {
         if (!url.startsWith(files + "/")) throw new AttachmentException("I can only read files attached to the command.");
         byte[] content = client.get().uri(URI.create(url)).exchange((request, response) -> {
             if (!response.getStatusCode().is2xxSuccessful()) throw new AttachmentException("I could not read the attached file.");
-            return response.getBody().readNBytes(MAX_ATTACHMENT + 1);
+            return response.getBody().readNBytes(limit + 1);
         });
-        if (content.length > MAX_ATTACHMENT) throw new AttachmentException("The attached file is too large, please attach at most 2 MB.");
-        String text = new String(content, StandardCharsets.UTF_8);
-        if (text.indexOf('\0') >= 0) throw new AttachmentException("I can only read text files, for example logs/latest.log.");
-        return text;
+        if (content.length > limit) throw new AttachmentException("The attached file is too large, please attach at most " + limit / 1_000_000 + " MB.");
+        return content;
     }
 
     /** Splits between lines, and closes and reopens a code block that crosses the border. */

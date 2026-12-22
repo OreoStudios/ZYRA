@@ -30,7 +30,8 @@ class DiscordControllerTest {
             String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             received.add(exchange.getRequestMethod() + " " + exchange.getRequestURI() + "\n" + exchange.getRequestHeaders().getFirst("Authorization") + "\n" + body);
             byte[] answer = exchange.getRequestURI().getPath().endsWith("big.log") ? new byte[DiscordReplies.MAX_ATTACHMENT + 1]
-                    : "[WARN]: broken menu".getBytes();
+                    : exchange.getRequestURI().getPath().endsWith(".bbmodel") ? "{\"meta\":{},\"elements\":[{}]}".getBytes()
+                    : exchange.getRequestURI().getPath().contains("/files") ? "[WARN]: broken menu".getBytes() : ("{\"id\":\"" + (900000 + received.size()) + "\"}").getBytes();
             exchange.sendResponseHeaders(200, answer.length);
             exchange.getResponseBody().write(answer);
             exchange.close();
@@ -50,13 +51,17 @@ class DiscordControllerTest {
         controller.answer(owner, new DiscordController.Interaction(APP, TOKEN, CHANNEL, question, attachment));
     }
 
+    private static AgentService.Incoming says(String text) {
+        return argThat(incoming -> incoming != null && incoming.text().equals(text));
+    }
+
     private static AgentService.Reply reply(String text, PackStore.Stored pack) {
         return new AgentService.Reply(text, UUID.randomUUID(), List.of(), pack);
     }
 
     @Test void editsTheDeferredReplyAndAttachesThePack() throws Exception {
         var pack = new PackStore.Stored(UUID.randomUUID(), "fire");
-        when(agent.ask(eq(owner), any(), eq("make a sword"))).thenReturn(reply("Done @everyone", pack));
+        when(agent.chat(eq(owner), any(), says("make a sword"), isNull())).thenReturn(Optional.of(reply("Done @everyone", pack)));
         when(packs.zip(owner, pack.id())).thenReturn(Optional.of("ZIPDATA".getBytes()));
         ask("make a sword", null);
         assertEquals(1, received.size());
@@ -66,20 +71,20 @@ class DiscordControllerTest {
     }
 
     @Test void readsAnAttachedLogButOnlyFromDiscord() throws Exception {
-        when(agent.ask(any(), any(), any())).thenReturn(reply("ok", null));
+        when(agent.chat(any(), any(), any(), any())).thenReturn(Optional.of(reply("ok", null)));
         ask("why?", address + "/files/latest.log?ex=1");
-        verify(agent).ask(eq(owner), any(), eq("why?\n[WARN]: broken menu"));
+        verify(agent).chat(eq(owner), any(), says("why?\n[WARN]: broken menu"), isNull());
         for (String bad : List.of("http://169.254.169.254/latest", address + "/files.evil/x", address + "/files/big.log")) {
             received.clear();
             ask("why?", bad);
             assertTrue(received.getLast().contains("PATCH") && received.stream().noneMatch(r -> r.contains("evil")), bad);
         }
-        verify(agent, times(1)).ask(any(), any(), any());
+        verify(agent, times(1)).chat(any(), any(), any(), any());
     }
 
     @Test void keepsOneConversationPerChannelAndReportsFailures() throws Exception {
         var conversations = new ArrayList<UUID>();
-        when(agent.ask(any(), any(), any())).thenAnswer(call -> {
+        when(agent.chat(any(), any(), any(), any())).thenAnswer(call -> {
             conversations.add(call.getArgument(1));
             throw new AgentService.BusyException();
         });
@@ -120,7 +125,7 @@ class DiscordControllerTest {
     @Test void repliesToTheMessageInTheChannel() throws Exception {
         var pack = new PackStore.Stored(UUID.randomUUID(), "fire");
         when(packs.zip(owner, pack.id())).thenReturn(Optional.of("ZIPDATA".getBytes()));
-        when(agent.chat(eq(owner), any(), eq("why?"), any())).thenAnswer(call -> {
+        when(agent.chat(eq(owner), any(), says("why?"), any())).thenAnswer(call -> {
             call.getArgument(3, Runnable.class).run();
             for (int i = 0; i < 100 && received.isEmpty(); i++) Thread.sleep(20);
             return Optional.of(reply("Because", pack));
@@ -136,5 +141,32 @@ class DiscordControllerTest {
         when(agent.chat(any(), any(), any(), any())).thenReturn(Optional.empty());
         controller.answer(owner, read("").orElseThrow(), "bot-token");
         assertTrue(received.isEmpty());
+    }
+
+    @Test void anybodyContinuesAConversationByReplyingWithAModel() throws Exception {
+        var conversations = new ArrayList<List<Object>>();
+        when(agent.chat(any(), any(), any(), any())).thenAnswer(call -> {
+            conversations.add(List.of(call.getArgument(0), call.getArgument(1), call.getArgument(2)));
+            return Optional.of(reply("Boss or pet?", null));
+        });
+        String file = ",\"content\":\"\",\"attachments\":[{\"filename\":\"Venusaur.bbmodel\",\"url\":\"" + address + "/files/Venusaur.bbmodel?ex=1\"}]";
+        controller.answer(owner, read(file).orElseThrow(), "bot-token");
+        var first = (AgentService.Incoming) conversations.getFirst().get(2);
+        assertEquals("venusaur.bbmodel", first.models().getFirst().file());
+        assertFalse(first.direct());
+
+        String sent = String.valueOf(900000 + received.size());
+        String replied = ",\"type\":19,\"content\":\"boss\",\"referenced_message\":{\"id\":\"%s\",\"content\":\"Boss or pet?\",\"author\":{\"bot\":true}}";
+        controller.answer(UUID.randomUUID(), read(replied.formatted(sent)).orElseThrow(), "bot-token");
+        assertEquals(conversations.get(0).subList(0, 2), conversations.get(1).subList(0, 2));
+        assertTrue(((AgentService.Incoming) conversations.get(1).get(2)).direct());
+        assertNull(((AgentService.Incoming) conversations.get(1).get(2)).earlier());
+
+        controller.answer(UUID.randomUUID(), read(replied.formatted("123456")).orElseThrow(), "bot-token");
+        assertNotEquals(owner, conversations.get(2).get(0));
+        assertEquals("Boss or pet?", ((AgentService.Incoming) conversations.get(2).get(2)).earlier());
+
+        ask("configure it", address + "/files/dragon.bbmodel?ex=1");
+        assertEquals("dragon.bbmodel", ((AgentService.Incoming) conversations.get(3).get(2)).models().getFirst().file());
     }
 }

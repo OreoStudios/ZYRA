@@ -14,11 +14,18 @@ final class ConversationMemory {
             Objects.requireNonNull(conversation);
         }
     }
-    /** @param pack the pack this conversation is working on, or null */
-    record Turn(String question, String answer, UUID pack) {
+    /** @param pack   the pack this conversation is working on, or null
+     *  @param models the uploaded models it is about, by file name
+     *  @param asked  how many times in a row ZYRA asked for details before building, 0 when it is not waiting for any */
+    record Turn(String question, String answer, UUID pack, Map<String, UUID> models, int asked) {
+        Turn(String question, String answer, UUID pack) {
+            this(question, answer, pack, Map.of(), 0);
+        }
+
         Turn {
             Objects.requireNonNull(question);
             Objects.requireNonNull(answer);
+            models = Map.copyOf(models);
             if (question.length() > MAX_TEXT || answer.length() > MAX_TEXT)
                 throw new IllegalArgumentException("Turn exceeds memory limit");
         }
