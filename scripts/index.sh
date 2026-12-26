@@ -11,15 +11,25 @@ published=("$checkout/docs/guides" "$checkout/docs/shadergui" "$checkout/docs/en
 for pack in "$checkout"/Showcase/*/showcase_*/; do published+=("${pack%/}"); done
 for guide in "$checkout"/docs/creature-*.md "$checkout"/docs/{companion-huds,cinematic-sessions,wild-animals,polygon-mesh-models}.md; do published+=("$guide"); done
 if [ $# -gt 1 ]; then published+=("$(cd "$2" && { pwd -W 2>/dev/null || pwd; })"); fi
-# Optional add-on checkouts after the docs folder (e.g. CZNetworkVelocity): their code joins the private code index,
-# their README and default config.yml join the documentation.
+# Optional add-on checkouts after the docs folder (CZNetworkVelocity, CutomiZer-Geyser, CustomiZerMC-API, CustomiZer-IRIS,
+# DISCORDBOT-MARKETPLACE...). Write "path#dir1,dir2" to index only those source folders (relative to the checkout);
+# otherwise every src/main/java in it is indexed. Code joins the private code index; the README (without an upstream
+# project's README that a fork appends after its own), default configs and docs/customizer join the documentation.
 sources=("$checkout/customizer-plugin/src/main/java")
-for addon in "${@:3}"; do
+for spec in "${@:3}"; do
+  addon=${spec%%#*}
   addon=$(cd "$addon" && { pwd -W 2>/dev/null || pwd; })
-  sources+=("$addon/src/main/java")
+  if [[ "$spec" == *"#"* ]]; then
+    IFS=, read -ra dirs <<< "${spec#*#}"
+    for dir in "${dirs[@]}"; do sources+=("$addon/$dir"); done
+  else
+    while IFS= read -r dir; do sources+=("$dir"); done < <(find "$addon" -maxdepth 5 -type d -path "*/src/main/java" -not -path "*/node_modules/*" -not -path "*/build/*" -not -path "*/target/*")
+  fi
   # Copied under the add-on's name, so its config.yml is never mistaken for CustomiZer's own.
   docs="$(mktemp -d)/$(basename "$addon")"; mkdir -p "$docs"
-  for f in "$addon/README.md" "$addon/src/main/resources/config.yml"; do [ -f "$f" ] && cp "$f" "$docs/"; done
+  [ -f "$addon/README.md" ] && awk '/[Uu]pstream/{up=1} up && /^---$/{exit} {print}' "$addon/README.md" > "$docs/README.md"
+  (cd "$addon" && find . -maxdepth 6 \( -path "*/src/main/resources/config.yml" -o -path "*/src/main/resources/extension.yml" -o -path "./docs/customizer/*.md" \) \
+      -not -path "*/build/*" -not -path "*/target/*" -exec cp --parents {} "$docs/" \;)
   published+=("$(cd "$docs" && { pwd -W 2>/dev/null || pwd; })")
 done
 cd "$(dirname "$0")/.."
